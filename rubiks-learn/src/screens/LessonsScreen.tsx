@@ -12,6 +12,7 @@ import {
 import { router } from 'expo-router';
 import { LESSONS } from '@/data/lessons';
 import useGameStore from '@/store/gameStore';
+import BottomNavigation from '@/components/BottomNavigation';
 
 const { width } = Dimensions.get('window');
 
@@ -108,8 +109,9 @@ export const LessonsScreen: React.FC = () => {
   };
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
+    <View style={styles.containerWrapper}>
+      <View style={styles.container}>
+        <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()}>
           <Text style={styles.backButton}>← Back</Text>
         </TouchableOpacity>
@@ -139,11 +141,17 @@ export const LessonsScreen: React.FC = () => {
 
         <View style={{ height: 40 }} />
       </ScrollView>
+      </View>
+      <BottomNavigation activeRoute="/lessons" />
     </View>
   );
 };
 
 const styles = StyleSheet.create({
+  containerWrapper: {
+    flex: 1,
+    backgroundColor: '#F5F7FA',
+  },
   container: {
     flex: 1,
     backgroundColor: '#F5F7FA',

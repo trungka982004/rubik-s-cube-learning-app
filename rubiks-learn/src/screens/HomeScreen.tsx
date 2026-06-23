@@ -11,6 +11,7 @@ import {
 import { router } from 'expo-router';
 import useGameStore from '@/store/gameStore';
 import RubiksCube3DAdvanced from '@/components/RubiksCube3DAdvanced';
+import BottomNavigation from '@/components/BottomNavigation';
 
 const { width } = Dimensions.get('window');
 
@@ -39,7 +40,8 @@ export const HomeScreen: React.FC = () => {
   };
 
   return (
-    <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+    <View style={styles.containerWrapper}>
+      <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
       {/* Header */}
       <Animated.View style={[styles.header, { opacity: fadeAnim }]}>
         <View style={styles.headerContent}>
@@ -137,13 +139,19 @@ export const HomeScreen: React.FC = () => {
       {/* Footer spacing */}
       <View style={{ height: 40 }} />
     </ScrollView>
+    <BottomNavigation activeRoute="/" />
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
+  containerWrapper: {
     flex: 1,
-    backgroundColor: '#F5F7FA',
+    backgroundColor: '#f8f9fa',
+  },
+  container: {
+    backgroundColor: '#f8f9fa',
+    paddingTop: 0,
   },
   header: {
     paddingHorizontal: 20,

@@ -12,6 +12,7 @@ import { router } from 'expo-router';
 import useGameStore from '@/store/gameStore';
 import { ACHIEVEMENTS } from '@/data/lessons';
 import { getNextAchievements, formatStreak } from '@/utils/gamification';
+import BottomNavigation from '@/components/BottomNavigation';
 
 const { width } = Dimensions.get('window');
 
@@ -32,8 +33,9 @@ export const AchievementsScreen: React.FC = () => {
   ];
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
+    <View style={styles.containerWrapper}>
+      <View style={styles.container}>
+        <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()}>
           <Text style={styles.backButton}>← Back</Text>
         </TouchableOpacity>
@@ -172,11 +174,17 @@ export const AchievementsScreen: React.FC = () => {
 
         <View style={{ height: 40 }} />
       </ScrollView>
+      </View>
+      <BottomNavigation activeRoute="/achievements" />
     </View>
   );
 };
 
 const styles = StyleSheet.create({
+  containerWrapper: {
+    flex: 1,
+    backgroundColor: '#F5F7FA',
+  },
   container: {
     flex: 1,
     backgroundColor: '#F5F7FA',

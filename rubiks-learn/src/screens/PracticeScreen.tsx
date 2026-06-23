@@ -10,6 +10,7 @@ import {
 import { router } from 'expo-router';
 import RubiksCube3DAdvanced from '@/components/RubiksCube3DAdvanced';
 import useGameStore from '@/store/gameStore';
+import BottomNavigation from '@/components/BottomNavigation';
 
 export const PracticeScreen: React.FC = () => {
   const { addXP } = useGameStore();
@@ -67,8 +68,9 @@ export const PracticeScreen: React.FC = () => {
 
   if (gameState === 'menu') {
     return (
-      <View style={styles.container}>
-        <View style={styles.header}>
+      <View style={styles.containerWrapper}>
+        <View style={styles.container}>
+          <View style={styles.header}>
           <TouchableOpacity onPress={() => router.back()}>
             <Text style={styles.backButton}>← Back</Text>
           </TouchableOpacity>
@@ -123,6 +125,8 @@ export const PracticeScreen: React.FC = () => {
 
           <View style={{ height: 40 }} />
         </ScrollView>
+        </View>
+        <BottomNavigation activeRoute="/practice" />
       </View>
     );
   }
@@ -213,6 +217,10 @@ export const PracticeScreen: React.FC = () => {
 };
 
 const styles = StyleSheet.create({
+  containerWrapper: {
+    flex: 1,
+    backgroundColor: '#F5F7FA',
+  },
   container: {
     flex: 1,
     backgroundColor: '#F5F7FA',

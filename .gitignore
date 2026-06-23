@@ -7,9 +7,31 @@ __v0_jsx-dev-runtime.ts
 .vercel/
 
 # Environment variables
-.env*.local
+.env
+.env.local
+.env.*.local
 
 # Common ignores
 node_modules
 .next/
 .DS_Store
+dist/
+build/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.expo/
+.expo-shared/
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.cache/
+out/
+coverage/
+*.sqlite
+*.sqlite3
+*.db
+.turbo/
