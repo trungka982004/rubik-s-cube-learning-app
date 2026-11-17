@@ -91,50 +91,45 @@ rubiks-learn/
 
 ### Installation
 
-1. Clone and navigate to the project:
+Cài đặt tất cả dependencies (cả root, frontend và backend) bằng 1 lệnh duy nhất tại thư mục gốc:
 ```bash
-cd rubiks-learn
+npm run install:all
 ```
 
-2. Install frontend dependencies:
-```bash
-npm install
-```
+*(Hoặc cài riêng từng phần: `npm install`, `cd rubiks-learn && npm install`, `cd backend && npm install`)*
 
-3. Install backend dependencies:
-```bash
-cd backend && npm install && cd ..
-```
+---
 
-4. Create a `.env` file in the backend directory:
-```bash
-cp backend/.env.example backend/.env
-```
+### Chạy Dự Án (All-in-One & Tối Ưu Nhất)
 
-5. Update `backend/.env` with your configuration
-
-### Running the App
-
-**Frontend (Expo Web):**
-```bash
-npm run web
-```
-
-The app will open at `http://localhost:8081`
-
-**Frontend (Native - iOS/Android):**
+Chạy **cả Backend và Frontend cùng lúc** với 1 lệnh duy nhất tại thư mục gốc:
 ```bash
 npm start
+# hoặc: npm run dev
 ```
+> Terminal sẽ tự động chạy song song:
+> - **Backend API**: `http://localhost:3001` (nhãn màu tím `[BACKEND]`)
+> - **Frontend Expo Web**: `http://localhost:8081` (nhãn màu xanh `[FRONTEND]`)
 
-Then press `i` for iOS or `a` for Android in the Expo CLI
+---
 
-**Backend:**
-```bash
-cd backend && npm run dev
-```
+### Chạy Riêng Lẻ (Nếu Cần)
 
-The backend will run on `http://localhost:3000`
+Nếu chỉ muốn chạy riêng một phần từ thư mục gốc:
+- **Chỉ Frontend Web**:
+  ```bash
+  npm run web
+  ```
+- **Chỉ Backend Server**:
+  ```bash
+  npm run backend
+  ```
+- **Chỉ Mobile (Android / iOS)**:
+  ```bash
+  npm run android
+  # hoặc
+  npm run ios
+  ```
 
 ## Technology Stack
 
@@ -185,6 +180,11 @@ The backend will run on `http://localhost:3000`
 - And 15+ more...
 
 ## API Endpoints (Backend)
+
+> 🚀 **Swagger UI Trực Quan Hóa API**:
+> Truy cập trực tiếp tại: **[http://localhost:3001/api-docs](http://localhost:3001/api-docs)**
+> OpenAPI JSON Spec: `http://localhost:3001/api-docs.json`
+> Hỗ trợ kiểm thử trực tiếp (Try it out), xem Request/Response schema, JWT Authentication.
 
 ### Authentication
 - `POST /api/auth/register` - User registration

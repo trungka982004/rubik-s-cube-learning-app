@@ -1,9 +1,191 @@
+@import url('https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@600;700;800&family=Rubik:wght@700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap');
+
 :root {
-  --font-display:
-    Spline Sans, Inter, ui-sans-serif, system-ui, sans-serif, Apple Color Emoji, Segoe UI Emoji,
-    Segoe UI Symbol, Noto Color Emoji;
-  --font-mono:
-    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, Liberation Mono, Courier New, monospace;
-  --font-rounded: 'SF Pro Rounded', 'Hiragino Maru Gothic ProN', Meiryo, 'MS PGothic', sans-serif;
-  --font-serif: Georgia, 'Times New Roman', serif;
+  /* ── Primary (Mastery Green) ── */
+  --primary: #2b6c00;
+  --on-primary: #ffffff;
+  --primary-container: #58cc02;
+  --on-primary-container: #1e5000;
+  --primary-fixed: #87fe45;
+  --primary-fixed-dim: #6be026;
+
+  /* ── Secondary (Focus Blue) ── */
+  --secondary: #006590;
+  --on-secondary: #ffffff;
+  --secondary-container: #2fb8ff;
+  --on-secondary-container: #004666;
+  --secondary-fixed: #c8e6ff;
+
+  /* ── Tertiary (Reward Yellow) ── */
+  --tertiary: #755b00;
+  --on-tertiary: #ffffff;
+  --tertiary-container: #ddad00;
+  --on-tertiary-container: #574300;
+  --tertiary-fixed: #ffdf92;
+
+  /* ── Error (Coral Red) ── */
+  --error: #ba1a1a;
+  --on-error: #ffffff;
+  --error-container: #ffdad6;
+
+  /* ── Surface Palette ── */
+  --surface: #f9f9f9;
+  --surface-dim: #dadada;
+  --surface-bright: #f9f9f9;
+  --surface-container-lowest: #ffffff;
+  --surface-container-low: #f3f3f3;
+  --surface-container: #eeeeee;
+  --surface-container-high: #e8e8e8;
+  --surface-container-highest: #e2e2e2;
+  --surface-variant: #e2e2e2;
+  --surface-tint: #2b6c00;
+
+  /* ── On Surface ── */
+  --on-surface: #1a1c1c;
+  --on-surface-variant: #3f4a36;
+  --inverse-surface: #2f3131;
+  --inverse-on-surface: #f1f1f1;
+
+  /* ── Outline ── */
+  --outline: #6f7b64;
+  --outline-variant: #becbb1;
+
+  /* ── Extended Gamification Colors ── */
+  --green-face: #58CC02;
+  --green-bevel: #46A302;
+  --blue-face: #1CB0F6;
+  --blue-bevel: #1899D6;
+  --yellow-face: #FFC800;
+  --yellow-bevel: #E5A500;
+  --red-face: #FF4B4B;
+  --red-bevel: #EA2B2B;
+  --orange-face: #FF9600;
+  --orange-bevel: #CC7800;
+  --neutral-face: #FFFFFF;
+  --neutral-bevel: #CECECE;
+  --neutral-border: #E5E5E5;
+
+  /* ── Layout ── */
+  --sidebar-width: 256px;
+  --header-height: 64px;
+}
+
+/* ── Reset & Base ── */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background-color: var(--surface);
+  color: var(--on-surface);
+  font-family: 'Nunito Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 24px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overscroll-behavior: none;
+}
+
+/* ── Scrollbar hide ── */
+::-webkit-scrollbar {
+  display: none;
+}
+
+/* ── Material Symbols Config ── */
+.material-symbols-outlined {
+  font-variation-settings:
+    'FILL' 0,
+    'wght' 400,
+    'GRAD' 0,
+    'opsz' 24;
+}
+
+.material-symbols-outlined.filled {
+  font-variation-settings:
+    'FILL' 1,
+    'wght' 400,
+    'GRAD' 0,
+    'opsz' 24;
+}
+
+/* ── Typography Utility Classes ── */
+.font-display {
+  font-family: 'Rubik', sans-serif;
+  font-size: 40px;
+  font-weight: 800;
+  line-height: 48px;
+  letter-spacing: -0.02em;
+}
+
+.font-headline-lg {
+  font-family: 'Rubik', sans-serif;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 36px;
+  letter-spacing: -0.01em;
+}
+
+.font-headline-md {
+  font-family: 'Rubik', sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 26px;
+}
+
+.font-headline-sm {
+  font-family: 'Rubik', sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 24px;
+}
+
+.font-body-lg {
+  font-family: 'Nunito Sans', sans-serif;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 26px;
+}
+
+.font-body-md {
+  font-family: 'Nunito Sans', sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.font-body-sm {
+  font-family: 'Nunito Sans', sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.font-label-lg {
+  font-family: 'Rubik', sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 20px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.font-label-md {
+  font-family: 'Rubik', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 18px;
+  letter-spacing: 0.04em;
+}
+
+.font-label-sm {
+  font-family: 'Rubik', sans-serif;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 14px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }

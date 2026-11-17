@@ -1,6 +1,7 @@
 import express, { Express, Request, Response } from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
+import swaggerUi from 'swagger-ui-express';
 import { initializeDatabase } from './database';
 import { authRoutes } from './routes/auth';
 import { userRoutes } from './routes/users';
@@ -9,6 +10,7 @@ import { progressRoutes } from './routes/progress';
 import { achievementRoutes } from './routes/achievements';
 import { practiceRoutes } from './routes/practice';
 import { leaderboardRoutes } from './routes/leaderboard';
+import { swaggerDocument } from './swagger';
 
 dotenv.config();
 
@@ -22,6 +24,18 @@ app.use(express.urlencoded({ extended: true }));
 
 // Initialize database
 initializeDatabase();
+
+// Swagger Documentation
+app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument, {
+  customSiteTitle: "Rubik's Learn API Documentation",
+  customCss: '.swagger-ui .topbar { display: none }'
+}));
+
+// Export raw Swagger JSON
+app.get('/api-docs.json', (req: Request, res: Response) => {
+  res.setHeader('Content-Type', 'application/json');
+  res.send(swaggerDocument);
+});
 
 // Routes
 app.use('/api/auth', authRoutes);
@@ -51,4 +65,5 @@ app.use((err: any, req: Request, res: Response) => {
 app.listen(PORT, () => {
   console.log(`Rubiks Learn backend running on port ${PORT}`);
   console.log(`Health check: http://localhost:${PORT}/health`);
+  console.log(`Swagger Docs: http://localhost:${PORT}/api-docs`);
 });

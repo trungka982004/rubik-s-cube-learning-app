@@ -50,12 +50,15 @@ export interface QuizQuestion {
 
 // User Progress Types
 export interface LessonProgress {
-  userId: string;
+  userId?: string;
   lessonId: string;
   completed: boolean;
-  startedAt: string;
+  startedAt?: string;
   completedAt?: string;
   quizScore?: number;
+  score?: number;
+  attempts?: number;
+  timeSpent?: number;
 }
 
 // Gamification Types
@@ -64,8 +67,11 @@ export interface Achievement {
   title: string;
   description: string;
   icon: string;
-  condition: 'first_lesson' | 'first_practice' | 'streak_7' | 'streak_30' | 'all_lessons' | 'speedcuber' | 'quiz_perfect' | 'level_10' | 'level_25';
+  condition: string;
   points: number;
+  progress?: number;
+  total?: number;
+  unlocked?: boolean;
 }
 
 export interface DailyChallenge {

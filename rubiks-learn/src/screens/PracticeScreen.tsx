@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   TouchableOpacity,
   ScrollView,
+  Platform,
   Animated,
 } from 'react-native';
 import { router } from 'expo-router';
@@ -12,448 +13,535 @@ import RubiksCube3DAdvanced from '@/components/RubiksCube3DAdvanced';
 import useGameStore from '@/store/gameStore';
 import BottomNavigation from '@/components/BottomNavigation';
 
+// ─── Design tokens ────────────────────────────────────────────────────
+const DUO_GREEN = '#58CC02';
+const DUO_GREEN_DARK = '#4CAF00';
+const DUO_BLUE = '#1CB0F6';
+const DUO_ORANGE = '#FF9600';
+const DUO_RED = '#FF4B4B';
+const DUO_GOLD = '#FFD900';
+const BG_DARK = '#131F24';
+const BG_CARD = '#1F2D38';
+const BG_CARD_BORDER = '#2A3F4F';
+const TEXT_LIGHT = '#FFFFFF';
+const TEXT_MUTED = '#9DA5A8';
+// ──────────────────────────────────────────────────────────────────────
+
+interface SolveRecord {
+  id: string;
+  timeMs: number;
+  scramble: string;
+  date: string;
+}
+
+const FACES = ['U', 'D', 'L', 'R', 'F', 'B'];
+const MODIFIERS = ['', "'", '2'];
+
+const isOppositeFace = (f1: string, f2: string) => {
+  if ((f1 === 'U' && f2 === 'D') || (f1 === 'D' && f2 === 'U')) return true;
+  if ((f1 === 'L' && f2 === 'R') || (f1 === 'R' && f2 === 'L')) return true;
+  if ((f1 === 'F' && f2 === 'B') || (f1 === 'B' && f2 === 'F')) return true;
+  return false;
+};
+
+export const generateWCAScramble = (length: number = 20): string => {
+  const recipe: string[] = [];
+  let lastFace = '';
+  let secondLastFace = '';
+  for (let i = 0; i < length; i++) {
+    let face = FACES[Math.floor(Math.random() * FACES.length)];
+    while (face === lastFace || (face === secondLastFace && isOppositeFace(face, lastFace))) {
+      face = FACES[Math.floor(Math.random() * FACES.length)];
+    }
+    secondLastFace = lastFace;
+    lastFace = face;
+    recipe.push(`${face}${MODIFIERS[Math.floor(Math.random() * MODIFIERS.length)]}`);
+  }
+  return recipe.join(' ');
+};
+
 export const PracticeScreen: React.FC = () => {
   const { addXP } = useGameStore();
-  const [gameState, setGameState] = useState<'menu' | 'solving' | 'finished'>('menu');
-  const [moves, setMoves] = useState(0);
-  const [time, setTime] = useState(0);
-  const [timerActive, setTimerActive] = useState(false);
-  const scaleAnim = React.useRef(new Animated.Value(0)).current;
+  const [scramble, setScramble] = useState('');
+  const [solves, setSolves] = useState<SolveRecord[]>([]);
+  const [show3DCube, setShow3DCube] = useState(true);
+  const [timeMs, setTimeMs] = useState(0);
+  const [timerState, setTimerState] = useState<'idle' | 'ready' | 'running'>('idle');
+  const timerRef = useRef<any>(null);
+  const startTimeRef = useRef(0);
+  const spacePressedRef = useRef(false);
+
+  // Pulse animation for idle timer tap area
+  const pulseAnim = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
-    let interval: NodeJS.Timeout;
-    if (timerActive) {
-      interval = setInterval(() => {
-        setTime((t) => t + 1);
-      }, 100);
+    setScramble(generateWCAScramble(20));
+  }, []);
+
+  useEffect(() => {
+    if (timerState === 'idle') {
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(pulseAnim, { toValue: 1.04, duration: 800, useNativeDriver: true }),
+          Animated.timing(pulseAnim, { toValue: 1, duration: 800, useNativeDriver: true }),
+        ])
+      ).start();
+    } else {
+      pulseAnim.stopAnimation();
+      pulseAnim.setValue(1);
     }
-    return () => clearInterval(interval);
-  }, [timerActive]);
+  }, [timerState]);
 
-  const handleStartPractice = () => {
-    setGameState('solving');
-    setTime(0);
-    setMoves(0);
-    setTimerActive(true);
+  // Spacebar listener
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.code !== 'Space') return;
+      e.preventDefault();
+      if (spacePressedRef.current) return;
+      spacePressedRef.current = true;
+      if (timerState === 'running') {
+        stopTimer();
+      } else if (timerState === 'idle') {
+        setTimerState('ready');
+      }
+    };
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (e.code !== 'Space') return;
+      e.preventDefault();
+      spacePressedRef.current = false;
+      if (timerState === 'ready') startTimer();
+    };
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.addEventListener('keydown', handleKeyDown);
+      window.addEventListener('keyup', handleKeyUp);
+      return () => {
+        window.removeEventListener('keydown', handleKeyDown);
+        window.removeEventListener('keyup', handleKeyUp);
+      };
+    }
+  }, [timerState]);
 
-    Animated.timing(scaleAnim, {
-      toValue: 1,
-      duration: 300,
-      useNativeDriver: true,
-    }).start();
+  const startTimer = () => {
+    setTimerState('running');
+    setTimeMs(0);
+    startTimeRef.current = Date.now();
+    if (timerRef.current) clearInterval(timerRef.current);
+    timerRef.current = setInterval(() => {
+      setTimeMs(Date.now() - startTimeRef.current);
+    }, 10);
   };
 
-  const handleFinish = () => {
-    setTimerActive(false);
-    setGameState('finished');
-
-    // Award XP based on performance
-    const xpEarned = Math.max(50, 200 - Math.floor(time / 10) - moves);
-    addXP(xpEarned);
+  const stopTimer = () => {
+    if (timerRef.current) clearInterval(timerRef.current);
+    const finalTime = Date.now() - startTimeRef.current;
+    setTimeMs(finalTime);
+    setTimerState('idle');
+    setSolves((prev) => [
+      {
+        id: Date.now().toString(),
+        timeMs: finalTime,
+        scramble,
+        date: new Date().toLocaleTimeString(),
+      },
+      ...prev,
+    ]);
+    addXP(15);
+    setScramble(generateWCAScramble(20));
   };
 
-  const handleReset = () => {
-    setGameState('menu');
-    setTime(0);
-    setMoves(0);
-    setTimerActive(false);
+  const handleTimerTouch = () => {
+    if (timerState === 'running') stopTimer();
+    else if (timerState === 'idle') startTimer();
   };
 
-  const formatTime = (centiseconds: number) => {
-    const minutes = Math.floor(centiseconds / 6000);
-    const seconds = Math.floor((centiseconds % 6000) / 100);
-    const ms = centiseconds % 100;
-    return `${minutes}:${seconds.toString().padStart(2, '0')}.${ms.toString().padStart(2, '0')}`;
+  const formatTime = (ms: number) => {
+    if (ms === 0) return '0.00';
+    const totalSec = ms / 1000;
+    if (totalSec < 60) return totalSec.toFixed(2);
+    const mins = Math.floor(totalSec / 60);
+    const secs = (totalSec % 60).toFixed(2);
+    return `${mins}:${secs.padStart(5, '0')}`;
   };
 
-  if (gameState === 'menu') {
-    return (
-      <View style={styles.containerWrapper}>
-        <View style={styles.container}>
-          <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()}>
-            <Text style={styles.backButton}>← Back</Text>
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Practice</Text>
-          <View style={{ width: 60 }} />
-        </View>
+  const validSolves = solves;
+  const bestTime = validSolves.length > 0 ? Math.min(...validSolves.map((s) => s.timeMs)) : null;
+  const sessionMean =
+    validSolves.length > 0
+      ? validSolves.reduce((acc, s) => acc + s.timeMs, 0) / validSolves.length
+      : null;
 
-        <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Practice Modes</Text>
+  const calculateAoN = (n: number) => {
+    if (validSolves.length < n) return '-';
+    const last = validSolves.slice(0, n).map((s) => s.timeMs).sort((a, b) => a - b);
+    const trimmed = last.slice(1, n - 1);
+    return formatTime(trimmed.reduce((a, b) => a + b, 0) / trimmed.length);
+  };
 
-            <TouchableOpacity
-              style={styles.modeCard}
-              onPress={handleStartPractice}
-              activeOpacity={0.7}
-            >
-              <Text style={styles.modeIcon}>🎲</Text>
-              <View style={styles.modeContent}>
-                <Text style={styles.modeName}>Timed Solve</Text>
-                <Text style={styles.modeDescription}>Solve the scrambled cube as fast as you can</Text>
-              </View>
-              <Text style={styles.modeArrow}>→</Text>
-            </TouchableOpacity>
+  const timerColor =
+    timerState === 'ready' ? DUO_GREEN :
+    timerState === 'running' ? TEXT_LIGHT :
+    TEXT_LIGHT;
 
-            <TouchableOpacity style={[styles.modeCard, styles.modeCardDisabled]} activeOpacity={0.5}>
-              <Text style={styles.modeIcon}>🏆</Text>
-              <View style={styles.modeContent}>
-                <Text style={styles.modeName}>Challenge</Text>
-                <Text style={styles.modeDescription}>Beat today&apos;s challenge</Text>
-              </View>
-              <Text style={styles.comingSoon}>Soon</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={[styles.modeCard, styles.modeCardDisabled]} activeOpacity={0.5}>
-              <Text style={styles.modeIcon}>📊</Text>
-              <View style={styles.modeContent}>
-                <Text style={styles.modeName}>Statistics</Text>
-                <Text style={styles.modeDescription}>View your solve statistics</Text>
-              </View>
-              <Text style={styles.comingSoon}>Soon</Text>
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Tips</Text>
-            <View style={styles.tipContainer}>
-              <Text style={styles.tipText}>💡 Focus on the layer-by-layer method first</Text>
-              <Text style={styles.tipText}>💡 Practice finger tricks to improve speed</Text>
-              <Text style={styles.tipText}>💡 Use look-ahead to plan your next moves</Text>
-            </View>
-          </View>
-
-          <View style={{ height: 40 }} />
-        </ScrollView>
-        </View>
-        <BottomNavigation activeRoute="/practice" />
-      </View>
-    );
-  }
-
-  if (gameState === 'solving') {
-    return (
-      <View style={styles.container}>
-        <View style={styles.solvingHeader}>
-          <Text style={styles.timerText}>{formatTime(time)}</Text>
-          <Text style={styles.movesText}>{moves} moves</Text>
-        </View>
-
-        <Animated.View
-          style={[
-            styles.cubeContainer,
-            { transform: [{ scale: scaleAnim }] },
-          ]}
-        >
-          <RubiksCube3DAdvanced size={240} interactive={true} />
-        </Animated.View>
-
-        <View style={styles.controlsContainer}>
-          <TouchableOpacity
-            style={styles.moveButton}
-            onPress={() => setMoves(moves + 1)}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.moveButtonText}>Move +</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.moveButton, styles.finishButton]}
-            onPress={handleFinish}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.moveButtonText}>Finish</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-    );
-  }
-
-  // Finished state
   return (
-    <View style={styles.container}>
-      <ScrollView contentContainerStyle={styles.finishedContent} showsVerticalScrollIndicator={false}>
-        <View style={styles.finishedCard}>
-          <Text style={styles.finishedEmoji}>🎉</Text>
-          <Text style={styles.finishedTitle}>Practice Complete!</Text>
-
-          <View style={styles.statsContainer}>
-            <View style={styles.statBox}>
-              <Text style={styles.statBoxLabel}>Time</Text>
-              <Text style={styles.statBoxValue}>{formatTime(time)}</Text>
-            </View>
-            <View style={styles.statBox}>
-              <Text style={styles.statBoxLabel}>Moves</Text>
-              <Text style={styles.statBoxValue}>{moves}</Text>
-            </View>
-            <View style={styles.statBox}>
-              <Text style={styles.statBoxLabel}>Efficiency</Text>
-              <Text style={styles.statBoxValue}>{Math.round(moves / (time / 100 || 1))}</Text>
-            </View>
-          </View>
-
-          <View style={styles.xpRewardBox}>
-            <Text style={styles.xpRewardText}>⭐ +{Math.max(50, 200 - Math.floor(time / 10) - moves)} XP</Text>
-          </View>
-
-          <TouchableOpacity
-            style={styles.playAgainButton}
-            onPress={handleReset}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.playAgainText}>Play Again</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.backHomeButton}
-            onPress={() => router.back()}
-          >
-            <Text style={styles.backHomeText}>Back to Home</Text>
-          </TouchableOpacity>
+    <View style={styles.root}>
+      {/* ── Top Header ── */}
+      <View style={styles.header}>
+        <TouchableOpacity onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/learn'); }} style={styles.backBtn}>
+          <Text style={styles.backText}>←</Text>
+        </TouchableOpacity>
+        <View>
+          <Text style={styles.headerSub}>SPEED TIMER</Text>
+          <Text style={styles.headerTitle}>Practice Mode</Text>
         </View>
-      </ScrollView>
+        <TouchableOpacity
+          style={[styles.toggleCubeBtn, show3DCube && styles.toggleCubeBtnActive]}
+          onPress={() => setShow3DCube(!show3DCube)}
+        >
+          <Text style={styles.toggleCubeBtnText}>{show3DCube ? '🧊 3D' : '📊'}</Text>
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.body}>
+        {/* ── Left: Solve History ── */}
+        <View style={styles.sidebar}>
+          <Text style={styles.sidebarTitle}>SESSION</Text>
+
+          {/* Stats summary */}
+          <View style={styles.statsBox}>
+            <View style={styles.statRow}>
+              <Text style={styles.statRowLabel}>Best</Text>
+              <Text style={[styles.statRowValue, { color: DUO_GREEN }]}>
+                {bestTime ? formatTime(bestTime) : '-'}
+              </Text>
+            </View>
+            <View style={[styles.statRow, { borderBottomWidth: 0 }]}>
+              <Text style={styles.statRowLabel}>Mean</Text>
+              <Text style={[styles.statRowValue, { color: DUO_BLUE }]}>
+                {sessionMean ? formatTime(sessionMean) : '-'}
+              </Text>
+            </View>
+          </View>
+
+          {/* ao5 / ao12 */}
+          <View style={styles.averageRow}>
+            <View style={styles.aoChip}>
+              <Text style={styles.aoLabel}>ao5</Text>
+              <Text style={styles.aoValue}>{calculateAoN(5)}</Text>
+            </View>
+            <View style={styles.aoChip}>
+              <Text style={styles.aoLabel}>ao12</Text>
+              <Text style={styles.aoValue}>{calculateAoN(12)}</Text>
+            </View>
+          </View>
+
+          {/* Solve count */}
+          <View style={styles.solveCountRow}>
+            <Text style={styles.solveCountText}>
+              {solves.length} solve{solves.length !== 1 ? 's' : ''}
+            </Text>
+            {solves.length > 0 && (
+              <TouchableOpacity onPress={() => setSolves([])}>
+                <Text style={styles.clearText}>Clear</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {/* Solve list */}
+          <ScrollView style={styles.solveList} showsVerticalScrollIndicator={false}>
+            {solves.length === 0 ? (
+              <Text style={styles.noSolvesText}>No solves yet</Text>
+            ) : (
+              solves.map((solve, index) => (
+                <View key={solve.id} style={styles.solveItem}>
+                  <Text style={styles.solveNum}>{solves.length - index}</Text>
+                  <Text style={[styles.solveTime, { color: solve.timeMs === bestTime ? DUO_GREEN : TEXT_LIGHT }]}>
+                    {formatTime(solve.timeMs)}
+                  </Text>
+                  <TouchableOpacity onPress={() => setSolves((prev) => prev.filter((s) => s.id !== solve.id))}>
+                    <Text style={styles.solveDelete}>✕</Text>
+                  </TouchableOpacity>
+                </View>
+              ))
+            )}
+          </ScrollView>
+        </View>
+
+        {/* ── Right: Timer Arena ── */}
+        <View style={styles.arena}>
+          {/* Scramble */}
+          <View style={styles.scrambleCard}>
+            <View style={styles.scrambleTop}>
+              <View style={styles.wcaTag}>
+                <Text style={styles.wcaTagText}>WCA 3×3</Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => setScramble(generateWCAScramble(20))}
+                style={styles.nextScrambleBtn}
+              >
+                <Text style={styles.nextScrambleText}>↻ New</Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <Text style={styles.scrambleText}>{scramble}</Text>
+            </ScrollView>
+          </View>
+
+          {/* Timer display */}
+          <Animated.View
+            style={[styles.timerArea, { transform: [{ scale: timerState === 'idle' ? pulseAnim : 1 }] }]}
+          >
+            <TouchableOpacity
+              style={styles.timerTouchable}
+              onPress={handleTimerTouch}
+              activeOpacity={0.9}
+            >
+              <Text style={[styles.timerDisplay, { color: timerColor }]}>
+                {formatTime(timeMs)}
+              </Text>
+
+              {timerState === 'idle' && (
+                <View style={styles.timerHint}>
+                  <Text style={styles.timerHintText}>
+                    {solves.length === 0
+                      ? 'TAP TO START  •  HOLD SPACE'
+                      : '⬤ TAP TO START NEXT SOLVE'}
+                  </Text>
+                </View>
+              )}
+              {timerState === 'ready' && (
+                <Text style={styles.readyText}>RELEASE SPACE TO GO!</Text>
+              )}
+              {timerState === 'running' && (
+                <Text style={styles.runningHint}>Tap anywhere to STOP</Text>
+              )}
+            </TouchableOpacity>
+          </Animated.View>
+
+          {/* 3D Cube */}
+          {show3DCube && (
+            <View style={styles.cubePanel}>
+              <RubiksCube3DAdvanced size={190} interactive={true} autoRotateInitial={false} />
+            </View>
+          )}
+        </View>
+      </View>
+
+      <BottomNavigation activeRoute="/practice" />
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  containerWrapper: {
-    flex: 1,
-    backgroundColor: '#F5F7FA',
-  },
-  container: {
-    flex: 1,
-    backgroundColor: '#F5F7FA',
-  },
+  root: { flex: 1, backgroundColor: BG_DARK },
+
+  // ── Header ──
   header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: BG_DARK,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255,255,255,0.05)',
+  },
+  backBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: BG_CARD,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: BG_CARD_BORDER,
+  },
+  backText: { fontSize: 18, color: TEXT_LIGHT, fontWeight: '700' },
+  headerSub: {
+    fontSize: 9,
+    fontWeight: '900',
+    color: DUO_BLUE,
+    letterSpacing: 1.5,
+    marginBottom: 1,
+  },
+  headerTitle: { fontSize: 17, fontWeight: '900', color: TEXT_LIGHT },
+  toggleCubeBtn: {
+    backgroundColor: BG_CARD,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: BG_CARD_BORDER,
+  },
+  toggleCubeBtnActive: {
+    borderColor: DUO_BLUE,
+    backgroundColor: 'rgba(28,176,246,0.12)',
+  },
+  toggleCubeBtnText: { fontSize: 13, fontWeight: '800', color: TEXT_LIGHT },
+
+  // ── Body layout ──
+  body: { flex: 1, flexDirection: 'row' },
+
+  // ── Sidebar ──
+  sidebar: {
+    width: 180,
+    backgroundColor: BG_CARD,
+    borderRightWidth: 1,
+    borderRightColor: BG_CARD_BORDER,
+    padding: 12,
+  },
+  sidebarTitle: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: DUO_BLUE,
+    letterSpacing: 1.5,
+    marginBottom: 10,
+  },
+  statsBox: {
+    backgroundColor: BG_DARK,
+    borderRadius: 12,
+    padding: 10,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: BG_CARD_BORDER,
+  },
+  statRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    backgroundColor: '#fff',
+    paddingVertical: 5,
     borderBottomWidth: 1,
-    borderBottomColor: '#E8E8E8',
+    borderBottomColor: 'rgba(255,255,255,0.05)',
   },
-  backButton: {
-    fontSize: 16,
-    color: '#FF6B9D',
-    fontWeight: '600',
-    width: 60,
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#1a1a1a',
+  statRowLabel: { fontSize: 12, color: TEXT_MUTED, fontWeight: '700' },
+  statRowValue: { fontSize: 14, fontWeight: '900' },
+  averageRow: { flexDirection: 'row', gap: 6, marginBottom: 10 },
+  aoChip: {
     flex: 1,
+    backgroundColor: BG_DARK,
+    borderRadius: 10,
+    padding: 8,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: BG_CARD_BORDER,
+  },
+  aoLabel: { fontSize: 9, color: TEXT_MUTED, fontWeight: '800', letterSpacing: 0.5 },
+  aoValue: { fontSize: 13, fontWeight: '900', color: TEXT_LIGHT, marginTop: 2 },
+  solveCountRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  solveCountText: { fontSize: 11, color: TEXT_MUTED, fontWeight: '700' },
+  clearText: { fontSize: 11, color: DUO_RED, fontWeight: '800' },
+  solveList: { flex: 1 },
+  noSolvesText: {
+    fontSize: 11,
+    color: TEXT_MUTED,
     textAlign: 'center',
+    marginTop: 20,
+    fontStyle: 'italic',
   },
-  content: {
-    flex: 1,
-    paddingHorizontal: 20,
-    paddingTop: 24,
-  },
-  section: {
-    marginBottom: 32,
-  },
-  sectionTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#1a1a1a',
-    marginBottom: 12,
-  },
-  modeCard: {
+  solveItem: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 16,
-    marginBottom: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  modeCardDisabled: {
-    opacity: 0.6,
-  },
-  modeIcon: {
-    fontSize: 32,
-    marginRight: 12,
-  },
-  modeContent: {
-    flex: 1,
-  },
-  modeName: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#1a1a1a',
-    marginBottom: 4,
-  },
-  modeDescription: {
-    fontSize: 13,
-    color: '#666',
-  },
-  modeArrow: {
-    fontSize: 20,
-    color: '#00D4FF',
-  },
-  comingSoon: {
-    fontSize: 12,
-    color: '#999',
-    fontWeight: '600',
-  },
-  tipContainer: {
-    backgroundColor: '#E8F5FF',
-    borderRadius: 16,
-    padding: 16,
-    gap: 12,
-  },
-  tipText: {
-    fontSize: 13,
-    color: '#0066CC',
-    lineHeight: 20,
-    fontWeight: '500',
-  },
-  solvingHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    backgroundColor: '#fff',
-    paddingVertical: 16,
+    paddingVertical: 6,
+    paddingHorizontal: 4,
     borderBottomWidth: 1,
-    borderBottomColor: '#E8E8E8',
+    borderBottomColor: 'rgba(255,255,255,0.04)',
   },
-  timerText: {
-    fontSize: 28,
-    fontWeight: '700',
-    color: '#FF6B9D',
-  },
-  movesText: {
-    fontSize: 28,
-    fontWeight: '700',
-    color: '#00D4FF',
-  },
-  cubeContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-  },
-  controlsContainer: {
-    flexDirection: 'row',
-    gap: 12,
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    backgroundColor: '#fff',
-    borderTopWidth: 1,
-    borderTopColor: '#E8E8E8',
-  },
-  moveButton: {
-    flex: 1,
-    paddingVertical: 16,
-    borderRadius: 12,
-    backgroundColor: '#00D4FF',
-    alignItems: 'center',
-  },
-  finishButton: {
-    backgroundColor: '#FF6B9D',
-  },
-  moveButtonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  finishedContent: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 40,
-  },
-  finishedCard: {
-    backgroundColor: '#fff',
-    borderRadius: 24,
-    padding: 32,
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
-    elevation: 5,
-    width: '100%',
-  },
-  finishedEmoji: {
-    fontSize: 60,
-    marginBottom: 16,
-  },
-  finishedTitle: {
-    fontSize: 28,
-    fontWeight: '700',
-    color: '#1a1a1a',
-    marginBottom: 24,
-  },
-  statsContainer: {
-    flexDirection: 'row',
-    gap: 12,
-    width: '100%',
-    marginBottom: 24,
-  },
-  statBox: {
-    flex: 1,
-    backgroundColor: '#F5F7FA',
-    borderRadius: 12,
+  solveNum: { fontSize: 11, color: TEXT_MUTED, fontWeight: '700', width: 20 },
+  solveTime: { fontSize: 14, fontWeight: '900', flex: 1, fontFamily: Platform.OS === 'web' ? 'monospace' : undefined },
+  solveDelete: { fontSize: 14, color: TEXT_MUTED, paddingHorizontal: 4 },
+
+  // ── Arena ──
+  arena: { flex: 1, flexDirection: 'column' },
+
+  // ── Scramble ──
+  scrambleCard: {
+    backgroundColor: BG_CARD,
+    borderBottomWidth: 1,
+    borderBottomColor: BG_CARD_BORDER,
     padding: 12,
+  },
+  scrambleTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 8,
+  },
+  wcaTag: {
+    backgroundColor: 'rgba(88,204,2,0.12)',
+    borderWidth: 1,
+    borderColor: DUO_GREEN,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  wcaTagText: { fontSize: 10, fontWeight: '900', color: DUO_GREEN, letterSpacing: 0.5 },
+  nextScrambleBtn: {
+    backgroundColor: BG_DARK,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderWidth: 1,
+    borderColor: BG_CARD_BORDER,
+  },
+  nextScrambleText: { fontSize: 12, fontWeight: '800', color: DUO_BLUE },
+  scrambleText: {
+    fontSize: 17,
+    fontWeight: '900',
+    color: TEXT_LIGHT,
+    letterSpacing: 1.5,
+    fontFamily: Platform.OS === 'web' ? 'monospace' : undefined,
+  },
+
+  // ── Timer ──
+  timerArea: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  timerTouchable: {
+    flex: 1,
+    width: '100%',
+    justifyContent: 'center',
     alignItems: 'center',
   },
-  statBoxLabel: {
+  timerDisplay: {
+    fontSize: 90,
+    fontWeight: '900',
+    letterSpacing: -3,
+    fontFamily: Platform.OS === 'web' ? 'monospace' : undefined,
+  },
+  timerHint: {
+    marginTop: 12,
+    backgroundColor: 'rgba(88,204,2,0.1)',
+    borderRadius: 20,
+    paddingHorizontal: 20,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(88,204,2,0.3)',
+  },
+  timerHintText: { fontSize: 12, color: DUO_GREEN, fontWeight: '800', letterSpacing: 0.5 },
+  readyText: {
+    marginTop: 12,
+    fontSize: 16,
+    fontWeight: '900',
+    color: DUO_GREEN,
+    letterSpacing: 1,
+  },
+  runningHint: {
+    marginTop: 12,
     fontSize: 12,
-    color: '#666',
-    fontWeight: '600',
-    marginBottom: 4,
-  },
-  statBoxValue: {
-    fontSize: 18,
+    color: TEXT_MUTED,
     fontWeight: '700',
-    color: '#FF6B9D',
   },
-  xpRewardBox: {
-    width: '100%',
-    backgroundColor: '#FFF5FA',
-    borderRadius: 12,
-    paddingVertical: 16,
+
+  // ── Cube panel ──
+  cubePanel: {
     alignItems: 'center',
-    marginBottom: 24,
-  },
-  xpRewardText: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#FF6B9D',
-  },
-  playAgainButton: {
-    width: '100%',
-    paddingVertical: 14,
-    backgroundColor: '#FF6B9D',
-    borderRadius: 12,
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  playAgainText: {
-    color: '#fff',
-    fontWeight: '700',
-    fontSize: 16,
-  },
-  backHomeButton: {
-    width: '100%',
-    paddingVertical: 14,
-    backgroundColor: '#E8E8E8',
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-  backHomeText: {
-    color: '#666',
-    fontWeight: '700',
-    fontSize: 16,
+    paddingVertical: 12,
+    borderTopWidth: 1,
+    borderTopColor: BG_CARD_BORDER,
+    backgroundColor: BG_CARD,
   },
 });
 
