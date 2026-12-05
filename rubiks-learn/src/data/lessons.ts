@@ -23,10 +23,10 @@ export const LESSONS: Lesson[] = [
         data: 'X = Clockwise | X\' = Counterclockwise | X2 = 180 degrees',
       },
       {
-        type: 'image',
-        title: 'Cube Faces',
-        description: 'Visual representation of each face of the cube.',
-        data: 'https://via.placeholder.com/300x300?text=Cube+Faces',
+        type: '3d',
+        title: 'Interactive 3D Cube Notation Practice',
+        description: 'Try dragging to rotate the view or click move buttons to test U, D, L, R, F, B moves in real-time!',
+        data: 'U, D, L, R, F, B',
       },
     ],
     quiz: [

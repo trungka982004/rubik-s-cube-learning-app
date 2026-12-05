@@ -54,14 +54,14 @@ export const RubiksCube3D: React.FC<RubiksCube3DProps> = ({
           borderWidth: 2,
           borderColor: '#333',
           position: 'absolute',
-          transform: [{ translateZ: size / 6 }],
+          transform: [{ translateZ: size / 6 } as any],
         },
-        position === 'front' && { transform: [{ translateZ: size / 6 }] },
-        position === 'back' && { transform: [{ translateZ: -size / 6 }, { rotateY: '180deg' }] },
-        position === 'right' && { transform: [{ rotateY: '90deg' }, { translateZ: size / 6 }] },
-        position === 'left' && { transform: [{ rotateY: '-90deg' }, { translateZ: size / 6 }] },
-        position === 'top' && { transform: [{ rotateX: '90deg' }, { translateZ: size / 6 }] },
-        position === 'bottom' && { transform: [{ rotateX: '-90deg' }, { translateZ: size / 6 }] },
+        position === 'front' && ({ transform: [{ translateZ: size / 6 } as any] } as any),
+        position === 'back' && ({ transform: [{ translateZ: -size / 6 } as any, { rotateY: '180deg' }] } as any),
+        position === 'right' && ({ transform: [{ rotateY: '90deg' }, { translateZ: size / 6 } as any] } as any),
+        position === 'left' && ({ transform: [{ rotateY: '-90deg' }, { translateZ: size / 6 } as any] } as any),
+        position === 'top' && ({ transform: [{ rotateX: '90deg' }, { translateZ: size / 6 } as any] } as any),
+        position === 'bottom' && ({ transform: [{ rotateX: '-90deg' }, { translateZ: size / 6 } as any] } as any),
       ]}
     >
       {/* Render 9 stickers per face */}

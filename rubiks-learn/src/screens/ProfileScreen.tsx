@@ -1,10 +1,11 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
+  Animated,
   Dimensions,
 } from 'react-native';
 import { router } from 'expo-router';
@@ -14,11 +15,27 @@ import BottomNavigation from '@/components/BottomNavigation';
 
 const { width } = Dimensions.get('window');
 
+// ─── Design tokens ────────────────────────────────────────────────────
+const DUO_GREEN = '#58CC02';
+const DUO_GREEN_DARK = '#4CAF00';
+const DUO_BLUE = '#1CB0F6';
+const DUO_ORANGE = '#FF9600';
+const DUO_GOLD = '#FFD900';
+const DUO_PURPLE = '#CE82FF';
+const BG_DARK = '#131F24';
+const BG_CARD = '#1F2D38';
+const BG_CARD_BORDER = '#2A3F4F';
+const TEXT_LIGHT = '#FFFFFF';
+const TEXT_MUTED = '#9DA5A8';
+// ──────────────────────────────────────────────────────────────────────
+
 export const ProfileScreen: React.FC = () => {
   const { user, unlockedAchievements, lessonProgress } = useGameStore();
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const ringAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    // Demo: set a sample user if not exists
+    // Seed demo user
     if (!user) {
       useGameStore.setState({
         user: {
@@ -42,503 +59,608 @@ export const ProfileScreen: React.FC = () => {
         },
       });
     }
+
+    Animated.parallel([
+      Animated.timing(fadeAnim, { toValue: 1, duration: 600, useNativeDriver: true }),
+      Animated.timing(ringAnim, { toValue: 1, duration: 1000, useNativeDriver: false }),
+    ]).start();
   }, []);
 
   const completedLessonsCount = lessonProgress.filter((p) => p.completed).length;
   const totalXP = user?.totalXP || 0;
-  const nextLevelXP = (user?.level || 1) * 500;
-  const xpProgress = ((totalXP % 500) / 500) * 100;
+  const xpInLevel = totalXP % 500;
+  const xpProgress = xpInLevel / 500;
 
-  const handleViewAchievements = () => {
-    router.push('/achievements');
-  };
-
-  const LevelBadge = ({ level }: { level: number }) => {
-    const colors = ['#FFD700', '#C0C0C0', '#CD7F32', '#FF6B9D', '#00D4FF', '#4CAF50'];
-    const color = colors[Math.min(level - 1, colors.length - 1)];
-    return (
-      <View style={[styles.levelBadge, { backgroundColor: color }]}>
-        <Text style={styles.levelNumber}>{level}</Text>
-      </View>
-    );
-  };
+  // Initials avatar from username
+  const initials = user?.username
+    ? user.username.slice(0, 2).toUpperCase()
+    : 'CU';
 
   return (
-    <View style={styles.containerWrapper}>
-      <View style={styles.container}>
-        <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()}>
-          <Text style={styles.backButton}>← Back</Text>
+    <View style={styles.root}>
+      {/* Header */}
+      <View style={styles.header}>
+        <TouchableOpacity onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/learn'); }} style={styles.backBtn}>
+          <Text style={styles.backText}>←</Text>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Profile</Text>
-        <View style={{ width: 60 }} />
+        <View>
+          <Text style={styles.headerSub}>CUBER PROFILE</Text>
+          <Text style={styles.headerTitle}>My Stats</Text>
+        </View>
+        <TouchableOpacity
+          style={styles.settingsBtn}
+          onPress={() => {}}
+        >
+          <Text style={styles.settingsBtnText}>⚙️</Text>
+        </TouchableOpacity>
       </View>
 
-      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-        {/* Profile Header */}
-        {user && (
-          <View style={styles.profileHeader}>
-            <View style={styles.userInfoRow}>
-              <View>
-                <Text style={styles.username}>{user.username}</Text>
-                <Text style={styles.email}>{user.email}</Text>
+      <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
+        <Animated.View style={{ opacity: fadeAnim }}>
+
+          {/* ── Avatar Hero ── */}
+          {user && (
+            <View style={styles.avatarSection}>
+              {/* Avatar circle */}
+              <View style={styles.avatarRingOuter}>
+                <View style={styles.avatarRingInner}>
+                  <View style={styles.avatarCircle}>
+                    <Text style={styles.avatarInitials}>{initials}</Text>
+                  </View>
+                </View>
+                {/* Level badge */}
+                <View style={styles.levelBadge}>
+                  <Text style={styles.levelBadgeText}>Lv.{user.level}</Text>
+                </View>
               </View>
-              <LevelBadge level={user.level} />
+
+              <Text style={styles.usernameText}>{user.username}</Text>
+              <Text style={styles.emailText}>{user.email}</Text>
+
+              {/* Status pill */}
+              <View style={styles.statusPill}>
+                <Text style={styles.statusPillText}>🧩 PRO CUBER</Text>
+              </View>
             </View>
-          </View>
-        )}
+          )}
 
-        {/* Quick Stats */}
-        <View style={styles.statsGrid}>
-          <View style={styles.statCell}>
-            <Text style={styles.statIcon}>🔥</Text>
-            <Text style={styles.statValue}>{user?.streak || 0}</Text>
-            <Text style={styles.statName}>Streak</Text>
-          </View>
-          <View style={styles.statCell}>
-            <Text style={styles.statIcon}>⭐</Text>
-            <Text style={styles.statValue}>{completedLessonsCount}</Text>
-            <Text style={styles.statName}>Lessons</Text>
-          </View>
-          <View style={styles.statCell}>
-            <Text style={styles.statIcon}>✨</Text>
-            <Text style={styles.statValue}>{Math.floor((totalXP / 100) || 0)}</Text>
-            <Text style={styles.statName}>XP</Text>
-          </View>
-          <View style={styles.statCell}>
-            <Text style={styles.statIcon}>🏆</Text>
-            <Text style={styles.statValue}>{unlockedAchievements.length}</Text>
-            <Text style={styles.statName}>Achievements</Text>
-          </View>
-        </View>
-
-        {/* Level Progress */}
-        {user && (
-          <View style={styles.progressSection}>
-            <Text style={styles.sectionTitle}>Level Progress</Text>
-            <View style={styles.progressCard}>
-              <View style={styles.progressHeader}>
-                <Text style={styles.progressLabel}>Level {user.level}</Text>
-                <Text style={styles.progressLabel}>{totalXP % 500}/500 XP</Text>
+          {/* ── XP Progress Bar ── */}
+          {user && (
+            <View style={styles.xpCard}>
+              <View style={styles.xpCardTop}>
+                <View>
+                  <Text style={styles.xpCardSub}>LEVEL {user.level}</Text>
+                  <Text style={styles.xpCardTitle}>XP Progress</Text>
+                </View>
+                <View style={styles.xpAmountBadge}>
+                  <Text style={styles.xpAmountText}>⚡ {xpInLevel} / 500</Text>
+                </View>
               </View>
-              <View style={styles.progressBar}>
-                <View style={[styles.progressFill, { width: `${xpProgress}%` }]} />
+              <View style={styles.xpBarTrack}>
+                <Animated.View
+                  style={[
+                    styles.xpBarFill,
+                    {
+                      width: ringAnim.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: ['0%', `${Math.round(xpProgress * 100)}%`],
+                      }) as any,
+                    },
+                  ]}
+                />
               </View>
-              <Text style={styles.progressSubtext}>
-                {500 - (totalXP % 500)} XP until next level
+              <Text style={styles.xpBarSub}>
+                {500 - xpInLevel} XP to reach Level {user.level + 1}
               </Text>
             </View>
-          </View>
-        )}
+          )}
 
-        {/* Achievements */}
-        <View style={styles.achievementsSection}>
-          <Text style={styles.sectionTitle}>Achievements</Text>
+          {/* ── Stats Row ── */}
+          <View style={styles.statsRow}>
+            <View style={[styles.statChip, { borderTopColor: DUO_ORANGE }]}>
+              <Text style={styles.statChipEmoji}>🔥</Text>
+              <Text style={styles.statChipValue}>{user?.streak ?? 0}</Text>
+              <Text style={styles.statChipLabel}>Day Streak</Text>
+            </View>
+            <View style={[styles.statChip, { borderTopColor: DUO_GREEN }]}>
+              <Text style={styles.statChipEmoji}>📗</Text>
+              <Text style={styles.statChipValue}>{completedLessonsCount}/8</Text>
+              <Text style={styles.statChipLabel}>Lessons</Text>
+            </View>
+            <View style={[styles.statChip, { borderTopColor: DUO_GOLD }]}>
+              <Text style={styles.statChipEmoji}>⚡</Text>
+              <Text style={styles.statChipValue}>{totalXP}</Text>
+              <Text style={styles.statChipLabel}>Total XP</Text>
+            </View>
+            <View style={[styles.statChip, { borderTopColor: DUO_PURPLE }]}>
+              <Text style={styles.statChipEmoji}>🏆</Text>
+              <Text style={styles.statChipValue}>{unlockedAchievements.length}</Text>
+              <Text style={styles.statChipLabel}>Trophies</Text>
+            </View>
+          </View>
+
+          {/* ── Achievements showcase ── */}
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Recent Achievements</Text>
+            <TouchableOpacity onPress={() => router.push('/achievements')}>
+              <Text style={styles.sectionViewAll}>View all →</Text>
+            </TouchableOpacity>
+          </View>
 
           {unlockedAchievements.length === 0 ? (
-            <View style={styles.emptyState}>
-              <Text style={styles.emptyText}>Complete lessons and challenges to unlock achievements!</Text>
+            <View style={styles.emptyAchCard}>
+              <Text style={styles.emptyAchEmoji}>🔒</Text>
+              <Text style={styles.emptyAchTitle}>No trophies yet</Text>
+              <Text style={styles.emptyAchDesc}>Complete lessons and practice sessions to unlock achievements!</Text>
+              <TouchableOpacity
+                style={styles.emptyAchCTA}
+                onPress={() => router.push('/lessons')}
+              >
+                <Text style={styles.emptyAchCTAText}>Start Learning →</Text>
+              </TouchableOpacity>
             </View>
           ) : (
-            <View style={styles.achievementGrid}>
-              {unlockedAchievements.map((achievement) => (
-                <View key={achievement.id} style={styles.achievementBadge}>
-                  <Text style={styles.achievementIcon}>{achievement.icon}</Text>
-                  <Text style={styles.achievementTitle}>{achievement.title}</Text>
-                  <Text style={styles.achievementPoints}>+{achievement.points} pts</Text>
+            <View style={styles.achievementsGrid}>
+              {unlockedAchievements.slice(0, 4).map((ach) => (
+                <View key={ach.id} style={styles.achCard}>
+                  <View style={styles.achIconWrap}>
+                    <Text style={styles.achIcon}>{ach.icon}</Text>
+                  </View>
+                  <Text style={styles.achTitle} numberOfLines={2}>{ach.title}</Text>
+                  <View style={styles.achXpBadge}>
+                    <Text style={styles.achXpText}>+{ach.points} XP</Text>
+                  </View>
                 </View>
               ))}
             </View>
           )}
 
-          {/* Locked Achievements */}
-          <Text style={styles.sectionSubtitle}>Coming Soon</Text>
-          <View style={styles.achievementGrid}>
-            {ACHIEVEMENTS.filter((a) => !unlockedAchievements.find((ua) => ua.id === a.id))
-              .slice(0, 3)
-              .map((achievement) => (
-                <View key={achievement.id} style={[styles.achievementBadge, styles.lockedBadge]}>
-                  <Text style={styles.lockedIcon}>🔒</Text>
-                  <Text style={styles.achievementTitle}>{achievement.title}</Text>
-                  <Text style={styles.achievementDescription}>{achievement.description}</Text>
-                </View>
-              ))}
+          {/* ── Active Goals ── */}
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>Active Goals</Text>
           </View>
 
-          <TouchableOpacity style={styles.viewAllButton} onPress={handleViewAchievements}>
-            <Text style={styles.viewAllButtonText}>View All Achievements</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Learning Statistics */}
-        <View style={styles.statsSection}>
-          <Text style={styles.sectionTitle}>Learning Statistics</Text>
-
-          <View style={styles.statCard}>
-            <Text style={styles.statCardTitle}>Total Learning Time</Text>
-            <Text style={styles.statCardValue}>
-              {Math.floor(((user?.totalXP || 0) / 50) * 10)} hours
-            </Text>
+          <View style={styles.goalsSection}>
+            {/* Goal: Reach Level 10 */}
+            <GoalCard
+              icon="⭐"
+              title="Reach Level 10"
+              progress={user?.level ?? 0}
+              total={10}
+              color={DUO_GOLD}
+              suffix="levels"
+            />
+            {/* Goal: Complete all lessons */}
+            <GoalCard
+              icon="📗"
+              title="Complete All Lessons"
+              progress={completedLessonsCount}
+              total={8}
+              color={DUO_GREEN}
+              suffix="lessons"
+            />
+            {/* Goal: 30-day streak */}
+            <GoalCard
+              icon="🔥"
+              title="30-Day Streak"
+              progress={user?.streak ?? 0}
+              total={30}
+              color={DUO_ORANGE}
+              suffix="days"
+            />
           </View>
 
-          <View style={styles.statCard}>
-            <Text style={styles.statCardTitle}>Joined</Text>
-            <Text style={styles.statCardValue}>
-              {user
-                ? new Date(user.createdAt).toLocaleDateString('en-US', {
-                    month: 'short',
-                    day: 'numeric',
-                    year: 'numeric',
-                  })
-                : 'N/A'}
-            </Text>
-          </View>
-
-          <View style={styles.statCard}>
-            <Text style={styles.statCardTitle}>Last Active</Text>
-            <Text style={styles.statCardValue}>Today</Text>
-          </View>
-        </View>
-
-        {/* Goals Section */}
-        <View style={styles.goalsSection}>
-          <Text style={styles.sectionTitle}>Current Goals</Text>
-
-          <View style={styles.goalCard}>
-            <Text style={styles.goalTitle}>Reach Level 10</Text>
-            <View style={styles.goalProgress}>
-              <View style={[styles.goalFill, { width: '50%' }]} />
-            </View>
-            <Text style={styles.goalText}>Level {user?.level || 1}/10</Text>
-          </View>
-
-          <View style={styles.goalCard}>
-            <Text style={styles.goalTitle}>Complete All Lessons</Text>
-            <View style={styles.goalProgress}>
-              <View style={[styles.goalFill, { width: `${(completedLessonsCount / 8) * 100}%` }]} />
-            </View>
-            <Text style={styles.goalText}>{completedLessonsCount}/8 lessons</Text>
-          </View>
-
-          <View style={styles.goalCard}>
-            <Text style={styles.goalTitle}>7-Day Streak</Text>
-            <View style={styles.goalProgress}>
-              <View style={[styles.goalFill, { width: `${((user?.streak || 0) / 7) * 100}%` }]} />
-            </View>
-            <Text style={styles.goalText}>{user?.streak || 0}/7 days</Text>
-          </View>
-        </View>
-
-        <View style={{ height: 40 }} />
+          <View style={{ height: 32 }} />
+        </Animated.View>
       </ScrollView>
-      </View>
+
       <BottomNavigation activeRoute="/profile" />
     </View>
   );
 };
 
+// ── Goal card sub-component ──────────────────────────────────────────────
+const GoalCard = ({
+  icon,
+  title,
+  progress,
+  total,
+  color,
+  suffix,
+}: {
+  icon: string;
+  title: string;
+  progress: number;
+  total: number;
+  color: string;
+  suffix: string;
+}) => {
+  const pct = Math.min(Math.round((progress / total) * 100), 100);
+  return (
+    <View style={goalStyles.card}>
+      <View style={goalStyles.top}>
+        <View style={[goalStyles.iconWrap, { backgroundColor: `${color}18` }]}>
+          <Text style={goalStyles.icon}>{icon}</Text>
+        </View>
+        <View style={goalStyles.info}>
+          <Text style={goalStyles.title}>{title}</Text>
+          <Text style={goalStyles.sub}>
+            {progress}/{total} {suffix}
+          </Text>
+        </View>
+        <Text style={[goalStyles.pct, { color }]}>{pct}%</Text>
+      </View>
+      <View style={goalStyles.barTrack}>
+        <View style={[goalStyles.barFill, { width: `${pct}%` as any, backgroundColor: color }]} />
+      </View>
+    </View>
+  );
+};
+
+const goalStyles = StyleSheet.create({
+  card: {
+    backgroundColor: BG_CARD,
+    borderRadius: 18,
+    padding: 16,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: BG_CARD_BORDER,
+  },
+  top: { flexDirection: 'row', alignItems: 'center', marginBottom: 12, gap: 12 },
+  iconWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  icon: { fontSize: 22 },
+  info: { flex: 1 },
+  title: { fontSize: 14, fontWeight: '800', color: TEXT_LIGHT, marginBottom: 2 },
+  sub: { fontSize: 12, color: TEXT_MUTED, fontWeight: '600' },
+  pct: { fontSize: 16, fontWeight: '900' },
+  barTrack: {
+    height: 8,
+    backgroundColor: 'rgba(255,255,255,0.07)',
+    borderRadius: 4,
+    overflow: 'hidden',
+  },
+  barFill: { height: '100%', borderRadius: 4 },
+});
+
 const styles = StyleSheet.create({
-  containerWrapper: {
-    flex: 1,
-    backgroundColor: '#F5F7FA',
-  },
-  container: {
-    flex: 1,
-    backgroundColor: '#F5F7FA',
-  },
+  root: { flex: 1, backgroundColor: BG_DARK },
+
+  // ── Header ──
   header: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: 20,
-    paddingVertical: 16,
-    backgroundColor: '#fff',
+    paddingVertical: 14,
+    backgroundColor: BG_DARK,
     borderBottomWidth: 1,
-    borderBottomColor: '#E8E8E8',
+    borderBottomColor: 'rgba(255,255,255,0.05)',
   },
-  backButton: {
-    fontSize: 16,
-    color: '#FF6B9D',
-    fontWeight: '600',
-    width: 60,
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#1a1a1a',
-    flex: 1,
-    textAlign: 'center',
-  },
-  content: {
-    flex: 1,
-    paddingHorizontal: 20,
-    paddingTop: 20,
-  },
-  profileHeader: {
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 20,
-    marginBottom: 24,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  userInfoRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  backBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: BG_CARD,
     alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: BG_CARD_BORDER,
   },
-  username: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: '#1a1a1a',
-    marginBottom: 4,
+  backText: { fontSize: 18, color: TEXT_LIGHT, fontWeight: '700' },
+  headerSub: {
+    fontSize: 9,
+    fontWeight: '900',
+    color: DUO_PURPLE,
+    letterSpacing: 1.5,
+    marginBottom: 1,
   },
-  email: {
-    fontSize: 13,
-    color: '#666',
+  headerTitle: { fontSize: 17, fontWeight: '900', color: TEXT_LIGHT },
+  settingsBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: BG_CARD,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: BG_CARD_BORDER,
+  },
+  settingsBtnText: { fontSize: 18 },
+
+  scroll: { flex: 1 },
+
+  // ── Avatar ──
+  avatarSection: {
+    alignItems: 'center',
+    paddingTop: 28,
+    paddingBottom: 4,
+    paddingHorizontal: 20,
+  },
+  avatarRingOuter: {
+    position: 'relative',
+    marginBottom: 16,
+  },
+  avatarRingInner: {
+    width: 108,
+    height: 108,
+    borderRadius: 54,
+    borderWidth: 4,
+    borderColor: DUO_GREEN,
+    padding: 4,
+    shadowColor: DUO_GREEN,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.4,
+    shadowRadius: 12,
+    elevation: 8,
+  },
+  avatarCircle: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 100,
+    backgroundColor: '#1A3A2E',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarInitials: {
+    fontSize: 36,
+    fontWeight: '900',
+    color: DUO_GREEN,
   },
   levelBadge: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
+    position: 'absolute',
+    bottom: -4,
+    right: -4,
+    backgroundColor: DUO_GOLD,
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderWidth: 2,
+    borderColor: BG_DARK,
+  },
+  levelBadgeText: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: '#2A1A00',
+  },
+  usernameText: {
+    fontSize: 26,
+    fontWeight: '900',
+    color: TEXT_LIGHT,
+    marginBottom: 4,
+    letterSpacing: -0.3,
+  },
+  emailText: {
+    fontSize: 13,
+    color: TEXT_MUTED,
+    fontWeight: '600',
+    marginBottom: 12,
+  },
+  statusPill: {
+    backgroundColor: 'rgba(88,204,2,0.12)',
+    borderWidth: 1.5,
+    borderColor: DUO_GREEN,
+    borderRadius: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    marginBottom: 8,
+  },
+  statusPillText: {
+    fontSize: 12,
+    fontWeight: '900',
+    color: DUO_GREEN,
+    letterSpacing: 0.5,
+  },
+
+  // ── XP Card ──
+  xpCard: {
+    marginHorizontal: 16,
+    marginTop: 20,
+    backgroundColor: BG_CARD,
+    borderRadius: 20,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: BG_CARD_BORDER,
+  },
+  xpCardTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 14,
+  },
+  xpCardSub: {
+    fontSize: 9,
+    fontWeight: '900',
+    color: DUO_GOLD,
+    letterSpacing: 1.5,
+    marginBottom: 2,
+  },
+  xpCardTitle: {
+    fontSize: 17,
+    fontWeight: '900',
+    color: TEXT_LIGHT,
+  },
+  xpAmountBadge: {
+    backgroundColor: 'rgba(255,217,0,0.12)',
+    borderWidth: 1,
+    borderColor: DUO_GOLD,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  xpAmountText: {
+    fontSize: 13,
+    fontWeight: '900',
+    color: DUO_GOLD,
+  },
+  xpBarTrack: {
+    height: 14,
+    backgroundColor: 'rgba(255,255,255,0.07)',
+    borderRadius: 7,
+    overflow: 'hidden',
+    marginBottom: 8,
+  },
+  xpBarFill: {
+    height: '100%',
+    backgroundColor: DUO_GOLD,
+    borderRadius: 7,
+    shadowColor: DUO_GOLD,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.4,
+    shadowRadius: 6,
     elevation: 4,
   },
-  levelNumber: {
-    fontSize: 36,
-    fontWeight: '700',
-    color: '#fff',
-  },
-  statsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-    marginBottom: 24,
-  },
-  statCell: {
-    width: (width - 52) / 2,
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 16,
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  statIcon: {
-    fontSize: 28,
-    marginBottom: 8,
-  },
-  statValue: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: '#FF6B9D',
-    marginBottom: 4,
-  },
-  statName: {
+  xpBarSub: {
     fontSize: 12,
-    color: '#666',
-    fontWeight: '600',
+    color: TEXT_MUTED,
+    fontWeight: '700',
   },
-  progressSection: {
-    marginBottom: 24,
+
+  // ── Stats Row ──
+  statsRow: {
+    flexDirection: 'row',
+    marginHorizontal: 16,
+    marginTop: 16,
+    gap: 8,
+  },
+  statChip: {
+    flex: 1,
+    backgroundColor: BG_CARD,
+    borderRadius: 16,
+    padding: 12,
+    alignItems: 'center',
+    borderTopWidth: 3,
+    borderWidth: 1,
+    borderColor: BG_CARD_BORDER,
+  },
+  statChipEmoji: { fontSize: 20, marginBottom: 4 },
+  statChipValue: {
+    fontSize: 15,
+    fontWeight: '900',
+    color: TEXT_LIGHT,
+    marginBottom: 2,
+  },
+  statChipLabel: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: TEXT_MUTED,
+    textAlign: 'center',
+  },
+
+  // ── Section header ──
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    marginTop: 24,
+    marginBottom: 12,
   },
   sectionTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#1a1a1a',
-    marginBottom: 12,
+    fontSize: 17,
+    fontWeight: '900',
+    color: TEXT_LIGHT,
   },
-  progressCard: {
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 16,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  progressHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  progressLabel: {
+  sectionViewAll: {
     fontSize: 13,
-    fontWeight: '600',
-    color: '#666',
+    fontWeight: '800',
+    color: DUO_BLUE,
   },
-  progressBar: {
-    height: 8,
-    backgroundColor: '#E8E8E8',
-    borderRadius: 4,
-    overflow: 'hidden',
-    marginBottom: 8,
-  },
-  progressFill: {
-    height: '100%',
-    backgroundColor: '#FF6B9D',
-    borderRadius: 4,
-  },
-  progressSubtext: {
-    fontSize: 12,
-    color: '#999',
-    fontWeight: '500',
-  },
-  achievementsSection: {
-    marginBottom: 24,
-  },
-  emptyState: {
-    backgroundColor: '#E8F5FF',
-    borderRadius: 12,
-    padding: 16,
+
+  // ── Empty state ──
+  emptyAchCard: {
+    marginHorizontal: 16,
+    backgroundColor: BG_CARD,
+    borderRadius: 20,
+    padding: 24,
     alignItems: 'center',
-    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: BG_CARD_BORDER,
   },
-  emptyText: {
-    fontSize: 13,
-    color: '#0066CC',
-    textAlign: 'center',
-    lineHeight: 20,
-  },
-  achievementGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-    marginBottom: 20,
-  },
-  achievementBadge: {
-    width: (width - 52) / 2,
-    backgroundColor: '#FFF5FA',
-    borderRadius: 12,
-    padding: 16,
-    alignItems: 'center',
-    borderWidth: 2,
-    borderColor: '#FF6B9D',
-  },
-  lockedBadge: {
-    backgroundColor: '#F5F5F5',
-    borderColor: '#DDD',
-  },
-  achievementIcon: {
-    fontSize: 32,
-    marginBottom: 8,
-  },
-  lockedIcon: {
-    fontSize: 32,
-    marginBottom: 8,
-  },
-  achievementTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#1a1a1a',
-    textAlign: 'center',
-    marginBottom: 4,
-  },
-  achievementPoints: {
-    fontSize: 11,
-    color: '#FF6B9D',
-    fontWeight: '600',
-  },
-  achievementDescription: {
-    fontSize: 10,
-    color: '#999',
-    textAlign: 'center',
-  },
-  sectionSubtitle: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#666',
-    marginBottom: 8,
-  },
-  statsSection: {
-    marginBottom: 24,
-  },
-  statCard: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 16,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  statCardTitle: {
-    fontSize: 14,
-    color: '#666',
-    fontWeight: '600',
-  },
-  statCardValue: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#FF6B9D',
-  },
-  goalsSection: {
-    marginBottom: 24,
-  },
-  goalCard: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 12,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 8,
-    elevation: 2,
-  },
-  goalTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#1a1a1a',
-    marginBottom: 8,
-  },
-  goalProgress: {
-    height: 6,
-    backgroundColor: '#E8E8E8',
-    borderRadius: 3,
-    overflow: 'hidden',
+  emptyAchEmoji: { fontSize: 44, marginBottom: 12 },
+  emptyAchTitle: {
+    fontSize: 17,
+    fontWeight: '900',
+    color: TEXT_LIGHT,
     marginBottom: 6,
   },
-  goalFill: {
-    height: '100%',
-    backgroundColor: '#00D4FF',
-    borderRadius: 3,
+  emptyAchDesc: {
+    fontSize: 13,
+    color: TEXT_MUTED,
+    textAlign: 'center',
+    lineHeight: 20,
+    fontWeight: '600',
+    marginBottom: 16,
   },
-  goalText: {
-    fontSize: 12,
-    color: '#666',
-    fontWeight: '500',
-  },
-  viewAllButton: {
-    marginTop: 16,
+  emptyAchCTA: {
+    backgroundColor: DUO_GREEN,
+    borderRadius: 14,
     paddingVertical: 12,
-    paddingHorizontal: 16,
-    backgroundColor: '#FF6B9D',
-    borderRadius: 12,
-    alignItems: 'center',
+    paddingHorizontal: 24,
+    borderBottomWidth: 3,
+    borderBottomColor: DUO_GREEN_DARK,
   },
-  viewAllButtonText: {
+  emptyAchCTAText: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '900',
     color: '#fff',
   },
+
+  // ── Achievements grid ──
+  achievementsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    paddingHorizontal: 16,
+    gap: 10,
+  },
+  achCard: {
+    width: (width - 52) / 2,
+    backgroundColor: BG_CARD,
+    borderRadius: 18,
+    padding: 16,
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: DUO_GOLD,
+  },
+  achIconWrap: {
+    width: 56,
+    height: 56,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255,217,0,0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: DUO_GOLD,
+  },
+  achIcon: { fontSize: 28 },
+  achTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: TEXT_LIGHT,
+    textAlign: 'center',
+    marginBottom: 6,
+    lineHeight: 18,
+  },
+  achXpBadge: {
+    backgroundColor: 'rgba(255,217,0,0.15)',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  achXpText: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: DUO_GOLD,
+  },
+
+  // ── Goals ──
+  goalsSection: { paddingHorizontal: 16 },
 });
 
 export default ProfileScreen;

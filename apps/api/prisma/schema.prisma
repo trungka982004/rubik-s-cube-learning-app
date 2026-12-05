@@ -1,0 +1,483 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ───────────────────────────────────────────────────────────
+
+enum CfopPhase {
+  CROSS
+  F2L
+  ADV_F2L
+  OLL
+  PLL
+}
+
+enum LessonNodeType {
+  STANDARD
+  BONUS
+  CHEST
+}
+
+enum CubeType {
+  CUBE_2X2
+  CUBE_3X3
+  CUBE_4X4
+  CUBE_5X5
+}
+
+enum SolvePenalty {
+  NONE
+  PLUS_2
+  DNF
+}
+
+enum AlgoCategory {
+  F2L
+  OLL
+  PLL
+}
+
+enum Difficulty {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum ExperienceLevel {
+  NEVER_SOLVED
+  BEGINNER
+  INTERMEDIATE
+  SPEEDCUBER
+}
+
+enum CubeColorScheme {
+  STANDARD
+  CYBERPUNK
+  PASTEL
+  CARBON
+}
+
+enum LeagueTier {
+  BRONZE
+  SILVER
+  GOLD
+  SAPPHIRE
+  DIAMOND
+}
+
+enum ShopItemType {
+  STREAK_FREEZE
+  DOUBLE_XP_BOOST
+  HEART_REFILL
+  CUBE_SKIN
+}
+
+enum XpSource {
+  LESSON
+  CHEST
+  TIMER_SOLVE
+  TIMER_PB
+  ALGO_MASTERY
+  ALGO_DRILL
+  ACHIEVEMENT
+  DAILY_QUEST
+}
+
+enum FriendshipStatus {
+  PENDING
+  ACCEPTED
+  BLOCKED
+}
+
+// ─── 1. Users & Auth Sessions ────────────────────────────────────────
+
+model User {
+  id           String  @id @default(uuid())
+  email        String  @unique
+  username     String  @unique
+  passwordHash String
+  displayName  String?
+  bio          String?
+  avatarUrl    String?
+  wcaId        String? @unique
+  isPro        Boolean @default(false)
+
+  // Gamification state (server-authoritative)
+  level           Int             @default(1)
+  totalXp         Int             @default(0)
+  gems            Int             @default(0)
+  hearts          Int             @default(5)
+  heartsUpdatedAt DateTime        @default(now())
+  currentStreak   Int             @default(0)
+  longestStreak   Int             @default(0)
+  lastActiveDate  DateTime?
+  streakFreezes   Int             @default(0)
+  doubleXpUntil   DateTime?
+  leagueTier      LeagueTier      @default(BRONZE)
+  activeCubeSkin  CubeColorScheme @default(STANDARD)
+
+  // Onboarding & settings
+  experienceLevel       ExperienceLevel?
+  dailyGoalMinutes      Int              @default(10)
+  useInspection         Boolean          @default(true)
+  inspectionVoiceAlerts Boolean          @default(true)
+  notificationsEnabled  Boolean          @default(true)
+  soundEnabled          Boolean          @default(true)
+  smartCubeEnabled      Boolean          @default(false)
+  timezone              String           @default("UTC")
+  onboardingCompleted   Boolean          @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  refreshTokens     RefreshToken[]
+  lessonProgress    UserLessonProgress[]
+  solveSessions     SolveSession[]
+  timerSolves       TimerSolve[]
+  algorithmProgress UserAlgorithmProgress[]
+  algorithmDrills   AlgorithmDrill[]
+  achievements      UserAchievement[]
+  dailyQuests       UserDailyQuest[]
+  inventory         UserInventory[]
+  xpTransactions    XpTransaction[]
+  leagueEntries     LeagueWeekEntry[]
+  sentFriends       Friendship[]            @relation("FriendRequester")
+  receivedFriends   Friendship[]            @relation("FriendAddressee")
+
+  @@index([totalXp(sort: Desc)])
+  @@index([leagueTier])
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  familyId  String
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+}
+
+// ─── 2. CFOP Curriculum (5 Sections -> 25 Units -> 125 Lessons) ──────
+
+model CurriculumSection {
+  id          String    @id
+  sectionNum  Int       @unique
+  phaseCode   CfopPhase
+  phaseName   String
+  title       String
+  description String
+  accentColor String
+  bevelColor  String
+  bgColor     String
+
+  units CurriculumUnit[]
+}
+
+model CurriculumUnit {
+  id           String    @id
+  sectionId    String
+  sectionNum   Int
+  unitNum      Int
+  phaseCode    CfopPhase
+  phaseName    String
+  title        String
+  description  String
+  accentColor  String
+  bevelColor   String
+  bgColor      String
+  guideSummary String
+  guideTips    Json
+  coreFormulas Json
+
+  section CurriculumSection  @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  lessons CurriculumLesson[]
+
+  @@unique([sectionNum, unitNum])
+  @@index([sectionId, unitNum])
+}
+
+model CurriculumLesson {
+  id               String         @id
+  unitId           String
+  sectionNum       Int
+  unitNum          Int
+  lessonNum        Int
+  globalOrder      Int            @unique
+  nodeType         LessonNodeType @default(STANDARD)
+  title            String
+  subtitle         String
+  question         String
+  notation         String?
+  options          Json
+  correctAnswer    Int
+  explanation      String
+  xpReward         Int
+  gemReward        Int            @default(0)
+  cubeSituationKey String?
+
+  unit     CurriculumUnit       @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  progress UserLessonProgress[]
+
+  @@unique([sectionNum, unitNum, lessonNum])
+  @@index([unitId, lessonNum])
+}
+
+model UserLessonProgress {
+  id           String    @id @default(uuid())
+  userId       String
+  lessonId     String
+  completed    Boolean   @default(false)
+  bestScore    Int       @default(0)
+  attempts     Int       @default(0)
+  timeSpentSec Int       @default(0)
+  startedAt    DateTime  @default(now())
+  completedAt  DateTime?
+  updatedAt    DateTime  @updatedAt
+
+  user   User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson CurriculumLesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, lessonId])
+  @@index([userId, completed])
+}
+
+// ─── 3. WCA Speed Timer & Statistics ─────────────────────────────────
+
+model SolveSession {
+  id         String   @id @default(uuid())
+  userId     String
+  cubeType   CubeType
+  name       String   @default("Default")
+  isArchived Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  user   User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  solves TimerSolve[]
+
+  @@index([userId, cubeType])
+}
+
+model TimerSolve {
+  id              String       @id @default(uuid())
+  userId          String
+  sessionId       String
+  cubeType        CubeType
+  scramble        String
+  rawTimeMs       Int
+  penalty         SolvePenalty @default(NONE)
+  effectiveTimeMs Int?
+  inspectionUsed  Boolean      @default(true)
+  inspectionMs    Int?
+  movesCount      Int?
+  isPb            Boolean      @default(false)
+  crossMs         Int?
+  f2lMs           Int?
+  ollMs           Int?
+  pllMs           Int?
+  clientId        String?
+  solvedAt        DateTime     @default(now())
+
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session SolveSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, clientId])
+  @@index([userId, cubeType, solvedAt(sort: Desc)])
+  @@index([userId, cubeType, effectiveTimeMs])
+  @@index([sessionId, solvedAt(sort: Desc)])
+}
+
+// ─── 4. Algorithm Gym (F2L / OLL / PLL) ──────────────────────────────
+
+model Algorithm {
+  id               String       @id
+  name             String
+  category         AlgoCategory
+  subcategory      String?
+  movesCount       Int
+  notation         String
+  triggers         String
+  recognition      String
+  difficulty       Difficulty
+  cubeSituationKey String?
+  sortOrder        Int          @default(0)
+
+  userProgress UserAlgorithmProgress[]
+  drills       AlgorithmDrill[]
+
+  @@index([category, sortOrder])
+}
+
+model UserAlgorithmProgress {
+  id          String    @id @default(uuid())
+  userId      String
+  algorithmId String
+  isMastered  Boolean   @default(false)
+  masteredAt  DateTime?
+  bestTimeMs  Int?
+  drillCount  Int       @default(0)
+  updatedAt   DateTime  @updatedAt
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  algorithm Algorithm @relation(fields: [algorithmId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, algorithmId])
+  @@index([userId, isMastered])
+}
+
+model AlgorithmDrill {
+  id          String   @id @default(uuid())
+  userId      String
+  algorithmId String
+  timeMs      Int
+  accurate    Boolean  @default(true)
+  isPb        Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  algorithm Algorithm @relation(fields: [algorithmId], references: [id], onDelete: Cascade)
+
+  @@index([userId, algorithmId, createdAt(sort: Desc)])
+}
+
+// ─── 5. Achievements & Daily Quests ──────────────────────────────────
+
+model Achievement {
+  id           String @id
+  title        String
+  description  String
+  icon         String
+  color        String @default("#58CC02")
+  conditionKey String @unique
+  targetValue  Int    @default(1)
+  xpReward     Int    @default(50)
+  gemReward    Int    @default(10)
+
+  userAchievements UserAchievement[]
+}
+
+model UserAchievement {
+  id            String   @id @default(uuid())
+  userId        String
+  achievementId String
+  unlockedAt    DateTime @default(now())
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievement Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, achievementId])
+  @@index([userId])
+}
+
+model DailyQuest {
+  id          String   @id @default(uuid())
+  date        DateTime @db.Date
+  code        String
+  title       String
+  targetValue Int
+  xpReward    Int
+  gemReward   Int
+
+  userQuests UserDailyQuest[]
+
+  @@unique([date, code])
+  @@index([date])
+}
+
+model UserDailyQuest {
+  id        String    @id @default(uuid())
+  userId    String
+  questId   String
+  progress  Int       @default(0)
+  completed Boolean   @default(false)
+  claimedAt DateTime?
+
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quest DailyQuest @relation(fields: [questId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, questId])
+  @@index([userId])
+}
+
+// ─── 6. Gem Shop, Inventory, XP Ledger & Weekly Leagues ──────────────
+
+model ShopItem {
+  id          String       @id
+  name        String
+  description String
+  icon        String
+  priceGems   Int
+  itemType    ShopItemType
+  isActive    Boolean      @default(true)
+
+  inventory UserInventory[]
+}
+
+model UserInventory {
+  id         String   @id @default(uuid())
+  userId     String
+  shopItemId String
+  quantity   Int      @default(1)
+  equipped   Boolean  @default(false)
+  acquiredAt DateTime @default(now())
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shopItem ShopItem @relation(fields: [shopItemId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, shopItemId])
+  @@index([userId])
+}
+
+model XpTransaction {
+  id          String   @id @default(uuid())
+  userId      String
+  amount      Int
+  source      XpSource
+  referenceId String?
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+model LeagueWeekEntry {
+  id         String     @id @default(uuid())
+  weekStart  DateTime   @db.Date
+  leagueTier LeagueTier
+  cohortId   String
+  userId     String
+  weeklyXp   Int        @default(0)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([weekStart, userId])
+  @@index([weekStart, leagueTier, cohortId, weeklyXp(sort: Desc)])
+}
+
+// ─── 7. Social / Friends ─────────────────────────────────────────────
+
+model Friendship {
+  id          String           @id @default(uuid())
+  requesterId String
+  addresseeId String
+  status      FriendshipStatus @default(PENDING)
+  createdAt   DateTime         @default(now())
+
+  requester User @relation("FriendRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  addressee User @relation("FriendAddressee", fields: [addresseeId], references: [id], onDelete: Cascade)
+
+  @@unique([requesterId, addresseeId])
+  @@index([addresseeId, status])
+}

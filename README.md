@@ -1,274 +1,141 @@
-# Rubik's Learn - Duolingo-Style Rubik's Cube Learning App
+# CubiLingo — Rubik's Cube Learning App
 
-A comprehensive React Native Expo application for learning how to solve Rubik's Cubes with gamification features inspired by Duolingo.
-
-## Features
-
-### Core Learning System
-- 8 structured lessons covering the Layer-by-Layer solving method
-- Interactive 3D Rubik's Cube visualization with touch controls
-- Step-by-step tutorials with detailed explanations
-- Quiz validation system ensuring learning retention
-- Interactive practice mode with timer and move counter
-
-### Gamification System
-- XP (Experience Points) system with level progression (1-50+)
-- Daily streaks tracker to encourage consistent practice
-- 20+ achievements with unlocking conditions
-- Leaderboard showing top performers
-- Daily challenges with bonus XP rewards
-- Achievement showcase on user profile
-
-### User Features
-- User authentication and profile management
-- Personal dashboard showing learning statistics
-- Progress tracking across all lessons
-- Goal setting system (Level targets, lesson completion, streaks)
-- Learning time statistics
-- Account creation with email and password
-
-### 3D Visualization
-- Real-time 3D Rubik's Cube rendering
-- Touch gesture controls (drag to rotate)
-- Multiple visualization states for different learning contexts
-- Performance-optimized rendering using expo-three
-
-## Project Structure
-
-```
-rubiks-learn/
-├── src/
-│   ├── app/                    # Expo Router screens
-│   │   ├── index.tsx          # Home screen
-│   │   ├── lessons.tsx        # Lessons list
-│   │   ├── lesson/[id].tsx    # Lesson detail
-│   │   ├── practice.tsx       # Practice mode
-│   │   ├── profile.tsx        # User profile
-│   │   └── achievements.tsx   # Achievements
-│   ├── screens/               # Screen components
-│   │   ├── HomeScreen.tsx
-│   │   ├── LessonsScreen.tsx
-│   │   ├── LessonDetailScreen.tsx
-│   │   ├── PracticeScreen.tsx
-│   │   ├── ProfileScreen.tsx
-│   │   └── AchievementsScreen.tsx
-│   ├── components/            # Reusable components
-│   │   ├── RubiksCube3D.tsx
-│   │   ├── RubiksCube3DAdvanced.tsx
-│   │   └── BottomNavigation.tsx
-│   ├── store/                 # Zustand state management
-│   │   └── gameStore.ts
-│   ├── data/                  # Static data
-│   │   └── lessons.ts
-│   ├── utils/                 # Utility functions
-│   │   └── gamification.ts
-│   ├── types/                 # TypeScript types
-│   │   └── index.ts
-│   └── api/                   # API client
-│       └── client.ts
-└── backend/                   # Node/Express backend
-    ├── src/
-    │   ├── index.ts          # Server entry point
-    │   ├── database.ts       # SQLite setup
-    │   └── routes/
-    │       ├── auth.ts
-    │       ├── users.ts
-    │       ├── lessons.ts
-    │       ├── progress.ts
-    │       ├── achievements.ts
-    │       ├── practice.ts
-    │       └── leaderboard.ts
-    └── package.json
-
-```
-
-## Getting Started
-
-### Prerequisites
-- Node.js 18+ and npm/yarn
-- Expo CLI: `npm install -g expo-cli`
-- SQLite3
-
-### Installation
-
-1. Clone and navigate to the project:
-```bash
-cd rubiks-learn
-```
-
-2. Install frontend dependencies:
-```bash
-npm install
-```
-
-3. Install backend dependencies:
-```bash
-cd backend && npm install && cd ..
-```
-
-4. Create a `.env` file in the backend directory:
-```bash
-cp backend/.env.example backend/.env
-```
-
-5. Update `backend/.env` with your configuration
-
-### Running the App
-
-**Frontend (Expo Web):**
-```bash
-npm run web
-```
-
-The app will open at `http://localhost:8081`
-
-**Frontend (Native - iOS/Android):**
-```bash
-npm start
-```
-
-Then press `i` for iOS or `a` for Android in the Expo CLI
-
-**Backend:**
-```bash
-cd backend && npm run dev
-```
-
-The backend will run on `http://localhost:3000`
-
-## Technology Stack
-
-### Frontend
-- **Framework**: React Native with Expo
-- **Navigation**: Expo Router
-- **State Management**: Zustand
-- **3D Graphics**: three.js with expo-three
-- **Styling**: React Native StyleSheet with custom design system
-- **HTTP Client**: axios
-
-### Backend
-- **Runtime**: Node.js
-- **Framework**: Express.js
-- **Database**: SQLite with better-sqlite3
-- **Language**: TypeScript
-
-## Lessons Curriculum
-
-1. **Rubik's Cube Notation** - Learn the standard notation for cube moves
-2. **White Cross** - Build the white cross on the bottom layer
-3. **White Corners** - Complete the first layer corners
-4. **Middle Layer** - Solve the middle layer of the cube
-5. **Top Cross** - Form a cross on the top face
-6. **Top Corners** - Position and orient corners on the top
-7. **Edge Permutation** - Solve the final edge pieces
-8. **Speedcubing Tips** - Learn optimization techniques for faster solving
-
-## Gamification Mechanics
-
-### XP System
-- Each lesson completion: 100 XP
-- Each practice session: 50-200 XP (based on performance)
-- Daily challenge completion: 50 bonus XP
-- Level progression: 500 XP per level
-
-### Streaks
-- Maintained by completing at least one lesson or practice per day
-- Special bonus rewards at 7-day, 14-day, and 30-day milestones
-- Streak display on home screen and profile
-
-### Achievements
-- First Lesson Completed
-- Speed Solver (complete practice under 30 seconds)
-- Perfect Quiz (score 100% on lesson quiz)
-- Consistency Seeker (7-day streak)
-- Speedcubing Champion (10+ practice sessions)
-- And 15+ more...
-
-## API Endpoints (Backend)
-
-### Authentication
-- `POST /api/auth/register` - User registration
-- `POST /api/auth/login` - User login
-- `POST /api/auth/logout` - User logout
-
-### Users
-- `GET /api/users/:id` - Get user profile
-- `PUT /api/users/:id` - Update user profile
-- `GET /api/users/:id/stats` - Get user statistics
-
-### Lessons
-- `GET /api/lessons` - Get all lessons
-- `GET /api/lessons/:id` - Get specific lesson
-
-### Progress
-- `POST /api/progress/lesson/:id/complete` - Mark lesson as complete
-- `GET /api/progress/user/:id` - Get user progress
-
-### Achievements
-- `GET /api/achievements` - Get all achievements
-- `GET /api/achievements/user/:id` - Get user achievements
-
-### Practice
-- `POST /api/practice/session` - Create practice session
-- `POST /api/practice/session/:id/complete` - Complete practice
-
-### Leaderboard
-- `GET /api/leaderboard` - Get top 50 players
-- `GET /api/leaderboard/user/:id/rank` - Get user rank
-
-## State Management (Zustand)
-
-### gameStore
-- `user` - Current user object
-- `userStats` - User statistics
-- `lessonProgress` - Array of lesson progress
-- `unlockedAchievements` - Array of unlocked achievements
-- `currentLesson` - Currently viewed lesson
-- `setCurrentLesson()` - Set active lesson
-- `addXP()` - Add XP to user
-- `completeLesson()` - Mark lesson complete
-- `unlockAchievement()` - Unlock achievement
-
-## Performance Optimizations
-
-- Memoized components to prevent unnecessary re-renders
-- Lazy loading of lesson content
-- Optimized 3D cube rendering with expo-three
-- Efficient state updates using Zustand
-- Image and asset optimization
-
-## Browser Support
-
-- iOS 12+
-- Android 5.0+
-- Web (Chrome, Firefox, Safari, Edge)
-
-## Contributing
-
-1. Create a feature branch
-2. Make your changes
-3. Test thoroughly
-4. Submit a pull request
-
-## Future Enhancements
-
-- Advanced 3D visualization with AR support
-- Community-generated content and tutorials
-- Multiplayer speedcubing competitions
-- Integration with YouTube tutorials
-- Push notifications for daily reminders
-- Social sharing of achievements
-- Offline mode for lessons
-- Dark mode support
-
-## License
-
-MIT License - See LICENSE file for details
-
-## Support
-
-For issues and feature requests, please open an issue on GitHub or contact support@rubikslearn.app
+A Duolingo-style Rubik's Cube learning platform, WCA speedcubing timer, 3D interactive trainer, and CFOP algorithm gym built on a **Next.js 15 + NestJS 11 + PostgreSQL 16 + Prisma 6** monorepo.
 
 ---
 
-**Made with ❤️ for Rubik's Cube enthusiasts**
+## Architecture Overview
+
+```text
+rubik-s-cube-learning-app/
+├── apps/
+│   ├── web/                       # Next.js 15 (App Router, Tailwind CSS v4, Three.js, TanStack Query) — :3000
+│   │   ├── e2e/                   # Playwright smoke & live E2E specs
+│   │   └── public/images/         # Mascot & chest assets
+│   └── api/                       # NestJS 11 REST API + Prisma 6 + Scalar OpenAPI — :4000
+│       ├── prisma/
+│       │   ├── schema.prisma      # PostgreSQL schema (Users, Curriculum, Solves, Algos, Gamification)
+│       │   ├── seeds/             # Idempotent seeders (5 CFOP sections / 125 lessons, 18 algos, badges, shop)
+│       │   └── scripts/           # Legacy SQLite -> PostgreSQL user migration script
+│       └── src/modules/           # auth, users, curriculum, progress, solves, algorithms, gamification, leaderboard
+├── packages/
+│   └── shared/                    # @cubilingo/shared — Zod DTOs, cubeSituations, WCA 2x2-5x5 scrambler, Ao5/Ao12, moveParser, formulas
+├── infra/
+│   └── docker-compose.yml         # PostgreSQL 16 (dev + test profile) & optional Redis 7 (--profile cache)
+├── design-system/                 # CubiLingo Duolingo Dark design system specs
+├── backend/                       # [Legacy] Express + SQLite API (kept runnable via pnpm legacy:api)
+└── rubiks-learn/                  # [Legacy] Expo / React Native Web app (kept runnable via pnpm legacy:web)
+```
+
+### Core Features
+- **CFOP Learning Map (`/learn`)**: 5 sections, 25 units, 125 lessons (every 5th node is a treasure chest), unit guides, and server-authoritative progress tracking.
+- **Interactive 3D Lesson Quiz (`/lesson/[id]`)**: Pure Three.js `CubeEngine` synced with 12 CFOP situations (`@cubilingo/shared`), face highlighters (`U/D/L/R/F/B`), move playback, Web Audio SFX, 5-heart system, and keyboard shortcuts.
+- **WCA Speedcubing Timer (`/timer`)**: 2×2–5×5 WCA scrambles, 15s inspection with 8s/12s audio warnings, Spacebar/touch 300ms hold-to-ready, `performance.now()` + `rAF` precision, `+2`/`DNF`, Ao5/Ao12/Mean/PB, and offline-first batch sync.
+- **Algorithm Gym (`/practice`)**: 18 F2L/OLL/PLL cases with finger-trick triggers, 3D playback, mastery tracking, and per-algorithm drill timer.
+- **WCA Notation Handbook (`/explore`)**: Interactive 6-face notation guide and essential triggers with live 3D demonstrations.
+- **Gamification & Analytics**: Weekly Leagues & Gem Shop (`/leaderboard`), Trophy Cabinet (`/achievements`), Recharts Solve Analytics & Coach Insights (`/statistics`), and Profile & Friends (`/profile`).
+
+---
+
+## Prerequisites
+
+- **Node.js** `>= 22.0.0` (verified on `v22.20.0`)
+- **pnpm** `>= 10.0.0` (`packageManager: pnpm@10.11.0`)
+- **Docker Desktop** (for local PostgreSQL 16)
+
+---
+
+## Quickstart
+
+1. **Install dependencies**:
+   ```bash
+   pnpm install
+   ```
+
+2. **Configure environment variables**:
+   - Copy `.env.example` to `apps/api/.env` (and `.env` at root if using Docker Compose overrides).
+   - Ensure `DATABASE_URL` matches `infra/docker-compose.yml`:
+     ```env
+     DATABASE_URL="postgresql://cubilingo:cubilingo_dev_pass@localhost:5432/cubilingo?schema=public"
+     ```
+
+3. **Start PostgreSQL 16**:
+   ```bash
+   pnpm db:up
+   ```
+
+4. **Generate Prisma Client, run migrations, and seed the database**:
+   ```bash
+   pnpm db:generate
+   pnpm db:migrate
+   pnpm db:seed
+   ```
+
+5. **Start both Web and API in development mode**:
+   ```bash
+   pnpm dev
+   ```
+
+### Local URLs
+| Service | URL |
+| --- | --- |
+| **Next.js Web App** | [http://localhost:3000](http://localhost:3000) |
+| **NestJS API Base** | [http://localhost:4000/api/v1](http://localhost:4000/api/v1) |
+| **API Health Check** | [http://localhost:4000/health](http://localhost:4000/health) |
+| **Scalar OpenAPI Docs** | [http://localhost:4000/api/docs](http://localhost:4000/api/docs) |
+| **OpenAPI JSON Spec** | [http://localhost:4000/api/docs.json](http://localhost:4000/api/docs.json) |
+
+---
+
+## Workspace Scripts
+
+| Script | Description |
+| --- | --- |
+| `pnpm dev` | Run `apps/web` (`:3000`) and `apps/api` (`:4000`) concurrently via Turborepo |
+| `pnpm build` | Build `@cubilingo/shared`, `@cubilingo/api`, and `@cubilingo/web` |
+| `pnpm typecheck` | Run `tsc --noEmit` across all workspace packages |
+| `pnpm test` | Run unit tests (`@cubilingo/shared` Vitest + `@cubilingo/api` Jest) |
+| `pnpm lint` | Run Biome lint & format check across the monorepo |
+| `pnpm format` | Auto-format files with Biome |
+| `pnpm e2e` | Run Playwright smoke suite (`apps/web/e2e`) |
+| `pnpm db:up` / `pnpm db:down` | Start / stop local Docker Compose PostgreSQL 16 |
+| `pnpm db:test:up` | Start isolated PostgreSQL 16 test container (`:5433`) |
+| `pnpm db:generate` | Generate Prisma Client in `apps/api` |
+| `pnpm db:migrate` | Run `prisma migrate dev` in `apps/api` |
+| `pnpm db:seed` | Seed CFOP curriculum, algorithms, achievements, and shop items |
+| `pnpm db:migrate-legacy` | Migrate legacy `backend/rubiks_learn.db` users into PostgreSQL (`--dry-run` supported) |
+
+---
+
+## Testing
+
+- **Unit tests** (shared domain math/schemas + NestJS services):
+  ```bash
+  pnpm test
+  ```
+- **API E2E tests** (Supertest; set `RUN_DB_E2E=true` with `pnpm db:test:up` for full Postgres flow):
+  ```bash
+  pnpm --filter @cubilingo/api test:e2e
+  ```
+- **Web Playwright E2E tests**:
+  ```bash
+  # Smoke suite (routes & middleware redirects; does not require live API)
+  pnpm e2e
+
+  # Full live-backend suite (requires Postgres + seeded API on :4000)
+  E2E_LIVE=true pnpm e2e
+  ```
+
+---
+
+## Legacy Apps (Coexistence Mode)
+
+The original Express + SQLite backend (`backend/`) and Expo / React Native Web app (`rubiks-learn/`) remain intact during transition and can still be launched independently:
+
+- **Legacy Express API (`:3001`)**: `pnpm legacy:api`
+- **Legacy Expo Web (`:8081`)**: `pnpm legacy:web`
+- **Legacy User Migration**: To import existing user accounts from `backend/rubiks_learn.db` into PostgreSQL (preserving bcrypt password hashes with transparent Argon2 re-hashing on next login):
+  ```bash
+  pnpm db:migrate-legacy -- --dry-run
+  pnpm db:migrate-legacy
+  ```

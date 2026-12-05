@@ -35,3 +35,4 @@ coverage/
 *.sqlite3
 *.db
 .turbo/
+*.tsbuildinfo
