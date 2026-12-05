@@ -1,0 +1,183 @@
+@import "tailwindcss";
+
+@theme inline {
+  /* ── Fonts ── */
+  --font-display: var(--font-rubik), "Rubik", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-nunito-sans), "Nunito Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, monospace;
+
+  /* ── Duolingo Dark ("Cubilingo") Core Surfaces ── */
+  --color-duo-bg: #131f24;
+  --color-duo-sidebar: #131f24;
+  --color-duo-card: #182228;
+  --color-duo-card-light: #1f2d38;
+  --color-duo-card-border: #202f36;
+  --color-duo-card-light-border: #2a3f4f;
+  --color-duo-card-bevel: #141b20;
+  --color-duo-border: #202f36;
+  --color-duo-locked: #2b3942;
+  --color-duo-locked-border: #1e282f;
+
+  /* ── Typography Colors ── */
+  --color-duo-text: #ffffff;
+  --color-duo-text-body: #e5e7eb;
+  --color-duo-text-muted: #8b9ea8;
+  --color-duo-text-subtle: #52656d;
+
+  /* ── Semantic 3D Face / Bevel Pairs ── */
+  --color-duo-green: #58cc02;
+  --color-duo-green-dark: #46a302;
+  --color-duo-green-light: #6be026;
+
+  --color-duo-blue: #1cb0f6;
+  --color-duo-blue-dark: #1899d6;
+
+  --color-duo-gold: #ffc800;
+  --color-duo-gold-dark: #d9a700;
+
+  --color-duo-orange: #ff9600;
+  --color-duo-orange-dark: #cc7800;
+
+  --color-duo-red: #ff4b4b;
+  --color-duo-red-dark: #ea2b2b;
+
+  --color-duo-purple: #a855f7;
+  --color-duo-purple-dark: #7e22ce;
+  --color-duo-purple-light: #c084fc;
+
+  /* ── Layout Dimensions ── */
+  --spacing-sidebar: 256px;
+  --spacing-header: 64px;
+}
+
+:root {
+  color-scheme: dark;
+  --duo-bg: #131f24;
+  --duo-header-bg: rgba(19, 31, 36, 0.94);
+  --duo-card: #182228;
+  --duo-card-light: #1f2d38;
+  --duo-border: #202f36;
+  --duo-border-light: #2a3f4f;
+  --duo-bevel: #141b20;
+  --duo-text: #ffffff;
+  --duo-text-muted: #8b9ea8;
+}
+
+@layer base {
+  * {
+    border-color: var(--duo-border);
+  }
+
+  html {
+    background-color: var(--duo-bg);
+    color: var(--duo-text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overscroll-behavior: none;
+  }
+
+  body {
+    background-color: var(--duo-bg);
+    color: var(--duo-text);
+    min-height: 100dvh;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-display);
+  }
+}
+
+/* ── Zero-Layout-Shift 3D Tactile Push-Button Shadows ── */
+.tactile-shadow-green {
+  box-shadow: 0 4px 0 #46a302;
+}
+.tactile-shadow-green:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #46a302;
+}
+
+.tactile-shadow-blue {
+  box-shadow: 0 4px 0 #1899d6;
+}
+.tactile-shadow-blue:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #1899d6;
+}
+
+.tactile-shadow-gold {
+  box-shadow: 0 4px 0 #d9a700;
+}
+.tactile-shadow-gold:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #d9a700;
+}
+
+.tactile-shadow-orange {
+  box-shadow: 0 4px 0 #cc7800;
+}
+.tactile-shadow-orange:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #cc7800;
+}
+
+.tactile-shadow-red {
+  box-shadow: 0 4px 0 #ea2b2b;
+}
+.tactile-shadow-red:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #ea2b2b;
+}
+
+.tactile-shadow-purple {
+  box-shadow: 0 4px 0 #7e22ce;
+}
+.tactile-shadow-purple:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #7e22ce;
+}
+
+.tactile-shadow-neutral {
+  box-shadow: 0 4px 0 #141b20;
+}
+.tactile-shadow-neutral:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #141b20;
+}
+
+.tactile-card-shadow {
+  box-shadow: 0 4px 0 #141b20;
+}
+
+/* ── Subtle custom scrollbar for dark mode ── */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #131f24;
+}
+::-webkit-scrollbar-thumb {
+  background: #243642;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #2f4757;
+}
+
+/* ── Respect Reduced Motion ── */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
