@@ -117,6 +117,7 @@ export function useAuth() {
       if (data?.user) {
         queryClient.setQueryData(AUTH_QUERY_KEY, data.user);
       }
+      void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY });
       toast.success('Đã lưu cài đặt!');
     },
     onError: (err) => {
