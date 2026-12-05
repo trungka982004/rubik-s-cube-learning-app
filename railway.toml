@@ -10,7 +10,6 @@ watchPatterns = [
 ]
 
 [deploy]
-preDeployCommand = "pnpm prisma:migrate:deploy && pnpm db:seed"
 healthcheckPath = "/health"
 healthcheckTimeout = 60
 restartPolicyType = "ON_FAILURE"
