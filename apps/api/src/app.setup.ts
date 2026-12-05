@@ -21,6 +21,14 @@ function patchSwaggerForZod(): void {
 export function configureApp(app: INestApplication): void {
   const configService = app.get(ConfigService<AppEnv, true>);
   const frontendUrl = configService.get('FRONTEND_URL', { infer: true });
+  const allowedOrigins = frontendUrl
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
+  const httpAdapter = app.getHttpAdapter();
+  const instance = httpAdapter.getInstance();
+  instance.set('trust proxy', 1);
 
   app.use(
     helmet({
@@ -30,7 +38,7 @@ export function configureApp(app: INestApplication): void {
   app.use(cookieParser());
 
   app.enableCors({
-    origin: [frontendUrl],
+    origin: allowedOrigins,
     credentials: true,
     methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
@@ -53,9 +61,6 @@ export function configureApp(app: INestApplication): void {
     .build();
 
   const openApiDoc = SwaggerModule.createDocument(app, swaggerConfig);
-
-  const httpAdapter = app.getHttpAdapter();
-  const instance = httpAdapter.getInstance();
 
   instance.get('/api/docs.json', (_req: Request, res: Response) => {
     res.setHeader('Content-Type', 'application/json');

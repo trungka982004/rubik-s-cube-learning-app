@@ -13,10 +13,10 @@ async function bootstrap() {
   const configService = app.get(ConfigService<AppEnv, true>);
   const port = configService.get('PORT', { infer: true });
 
-  await app.listen(port);
+  await app.listen(port, '0.0.0.0');
 
   const logger = new Logger('Bootstrap');
-  logger.log(`CubiLingo API listening on http://localhost:${port}/api/v1`);
+  logger.log(`CubiLingo API listening on http://0.0.0.0:${port}/api/v1`);
   logger.log(`Health check: http://localhost:${port}/health`);
   logger.log(`Scalar API Docs: http://localhost:${port}/api/docs`);
   logger.log(`OpenAPI JSON: http://localhost:${port}/api/docs.json`);
