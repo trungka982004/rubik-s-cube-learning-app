@@ -138,7 +138,7 @@ export interface DailyQuestsResponse {
 export const CURRICULUM_SECTIONS_KEY = ['curriculum', 'sections'] as const;
 export const curriculumLessonKey = (lessonId: string) =>
   ['curriculum', 'lesson', lessonId] as const;
-export const DAILY_QUESTS_KEY = ['gamification', 'daily-quests'] as const;
+export const DAILY_QUESTS_KEY = ['gamification', 'quests', 'daily'] as const;
 
 export function findNextUnlockedLesson(data?: CurriculumSectionsResponse): {
   lesson: CurriculumLessonNode;
@@ -213,7 +213,8 @@ export function useAttemptLesson(lessonId: string) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['curriculum'] });
       void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY });
-      void queryClient.invalidateQueries({ queryKey: DAILY_QUESTS_KEY });
+      void queryClient.invalidateQueries({ queryKey: ['gamification'] });
+      void queryClient.invalidateQueries({ queryKey: ['statistics'] });
       void queryClient.invalidateQueries({ queryKey: ['solves', 'stats'] });
     },
   });
@@ -228,7 +229,8 @@ export function useClaimChest() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['curriculum'] });
       void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY });
-      void queryClient.invalidateQueries({ queryKey: DAILY_QUESTS_KEY });
+      void queryClient.invalidateQueries({ queryKey: ['gamification'] });
+      void queryClient.invalidateQueries({ queryKey: ['statistics'] });
       void queryClient.invalidateQueries({ queryKey: ['solves', 'stats'] });
     },
   });
@@ -249,10 +251,10 @@ export function usePurchaseHeartRefill() {
   const queryClient = useQueryClient();
 
   return useMutation<unknown, ApiError, void>({
-    mutationFn: () => api.post('/shop/purchase', { itemCode: 'HEART_REFILL' }),
+    mutationFn: () => api.post('/shop/purchase', { itemSlug: 'hearts', quantity: 1 }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY });
-      void queryClient.invalidateQueries({ queryKey: DAILY_QUESTS_KEY });
+      void queryClient.invalidateQueries({ queryKey: ['gamification'] });
     },
   });
 }
@@ -265,7 +267,8 @@ export function useResetCurriculumProgress() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['curriculum'] });
       void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY });
-      void queryClient.invalidateQueries({ queryKey: DAILY_QUESTS_KEY });
+      void queryClient.invalidateQueries({ queryKey: ['gamification'] });
+      void queryClient.invalidateQueries({ queryKey: ['statistics'] });
       void queryClient.invalidateQueries({ queryKey: ['solves', 'stats'] });
     },
   });

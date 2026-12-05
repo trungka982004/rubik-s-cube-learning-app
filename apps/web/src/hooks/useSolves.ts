@@ -1,7 +1,6 @@
 'use client';
 
 import { AUTH_QUERY_KEY } from '@/hooks/useAuth';
-import { DAILY_QUESTS_KEY } from '@/hooks/useCurriculum';
 import { ApiError, api } from '@/lib/api';
 import type {
   BatchSyncSolvesDto,
@@ -108,8 +107,9 @@ export function useCreateSolve() {
     mutationFn: (dto) => api.post<CreateSolveResponse>('/solves', dto),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['solves'] });
+      void queryClient.invalidateQueries({ queryKey: ['statistics'] });
       void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY });
-      void queryClient.invalidateQueries({ queryKey: DAILY_QUESTS_KEY });
+      void queryClient.invalidateQueries({ queryKey: ['gamification'] });
     },
   });
 }
@@ -121,8 +121,9 @@ export function useBatchSyncSolves() {
     mutationFn: (dto) => api.post<BatchSyncSolvesResponse>('/solves/batch', dto),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['solves'] });
+      void queryClient.invalidateQueries({ queryKey: ['statistics'] });
       void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY });
-      void queryClient.invalidateQueries({ queryKey: DAILY_QUESTS_KEY });
+      void queryClient.invalidateQueries({ queryKey: ['gamification'] });
     },
   });
 }
@@ -135,6 +136,7 @@ export function useUpdateSolvePenalty() {
       api.patch<UpdatePenaltyResponse>(`/solves/${encodeURIComponent(id)}/penalty`, { penalty }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['solves'] });
+      void queryClient.invalidateQueries({ queryKey: ['statistics'] });
     },
   });
 }
@@ -146,6 +148,7 @@ export function useDeleteSolve() {
     mutationFn: (id) => api.delete<DeleteSolveResponse>(`/solves/${encodeURIComponent(id)}`),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['solves'] });
+      void queryClient.invalidateQueries({ queryKey: ['statistics'] });
     },
   });
 }
@@ -158,6 +161,7 @@ export function useClearSolveSession() {
       api.delete<ClearSessionResponse>(`/solves/sessions/${encodeURIComponent(sessionId)}/clear`),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['solves'] });
+      void queryClient.invalidateQueries({ queryKey: ['statistics'] });
     },
   });
 }

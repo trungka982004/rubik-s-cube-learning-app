@@ -1,7 +1,6 @@
 'use client';
 
 import { AUTH_QUERY_KEY } from '@/hooks/useAuth';
-import { DAILY_QUESTS_KEY } from '@/hooks/useCurriculum';
 import type { ApiError } from '@/lib/api';
 import { api } from '@/lib/api';
 import type {
@@ -102,7 +101,7 @@ export function useToggleAlgorithmMastery() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['algorithms'] });
       void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY });
-      void queryClient.invalidateQueries({ queryKey: DAILY_QUESTS_KEY });
+      void queryClient.invalidateQueries({ queryKey: ['gamification'] });
     },
   });
 }
@@ -116,7 +115,7 @@ export function useRecordAlgorithmDrill() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['algorithms'] });
       void queryClient.invalidateQueries({ queryKey: AUTH_QUERY_KEY });
-      void queryClient.invalidateQueries({ queryKey: DAILY_QUESTS_KEY });
+      void queryClient.invalidateQueries({ queryKey: ['gamification'] });
     },
   });
 }
