@@ -15,6 +15,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import type { User } from '@prisma/client';
 import * as argon2 from 'argon2';
+import * as bcrypt from 'bcryptjs';
 import { toAuthUser } from '../../common/mappers/user.mapper';
 import type { AppEnv } from '../../config/env.schema';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -77,12 +78,30 @@ export class AuthService {
       throw new UnauthorizedException('Invalid email or password');
     }
 
-    const valid = await argon2.verify(user.passwordHash, dto.password);
-    if (!valid) {
-      throw new UnauthorizedException('Invalid email or password');
+    let currentUser = user;
+    if (this.isBcryptHash(user.passwordHash)) {
+      const validLegacy = await bcrypt.compare(dto.password, user.passwordHash);
+      if (!validLegacy) {
+        throw new UnauthorizedException('Invalid email or password');
+      }
+      // Transparently upgrade legacy bcrypt hash to Argon2 on successful login
+      const upgradedHash = await argon2.hash(dto.password);
+      currentUser = await this.prisma.user.update({
+        where: { id: user.id },
+        data: { passwordHash: upgradedHash },
+      });
+    } else {
+      const valid = await argon2.verify(user.passwordHash, dto.password);
+      if (!valid) {
+        throw new UnauthorizedException('Invalid email or password');
+      }
     }
 
-    return this.issueTokenBundle(user, randomUUID());
+    return this.issueTokenBundle(currentUser, randomUUID());
+  }
+
+  private isBcryptHash(hash: string): boolean {
+    return hash.startsWith('$2a$') || hash.startsWith('$2b$') || hash.startsWith('$2y$');
   }
 
   async refresh(rawRefreshToken: string | undefined): Promise<AuthTokenBundle> {

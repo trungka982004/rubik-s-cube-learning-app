@@ -1,214 +1,61 @@
-# Design System Master File
+# Design System Master File — CubiLingo (Duolingo Dark)
 
-> **LOGIC:** When building a specific page, first check `design-system/pages/[page-name].md`.
-> If that file exists, its rules **override** this Master file.
-> If not, strictly follow the rules below.
+> **CANONICAL SOURCE**: Token values below match `apps/web/src/app/globals.css` (`@theme inline`) and `rubiks-learn/src/constants/designTokens.ts` (`Colors.duo`).
+> Legacy light-mode Claymorphism drafts have been retired in favor of **Duolingo Dark ("Cubilingo")**.
 
 ---
 
 **Project:** CubiLingo
-**Generated:** 2026-11-17 22:06:21
-**Category:** Educational App
+**Theme:** Duolingo Dark — Tactile Gamified Learning
+**Updated:** 2026-12-05
 
 ---
 
 ## Global Rules
 
-### Color Palette
+### Color Palette (`apps/web/src/app/globals.css`)
 
-| Role | Hex | CSS Variable |
-|------|-----|--------------|
-| Primary | `#4F46E5` | `--color-primary` |
-| On Primary | `#FFFFFF` | `--color-on-primary` |
-| Secondary | `#818CF8` | `--color-secondary` |
-| On Secondary | `#0F172A` | `--color-on-secondary` |
-| Accent/CTA | `#EA580C` | `--color-accent` |
-| On Accent/CTA | `#000000` | `--color-on-accent` |
-| Background | `#EEF2FF` | `--color-background` |
-| Foreground | `#1E1B4B` | `--color-foreground` |
-| Card | `#FFFFFF` | `--color-card` |
-| Card Foreground | `#1E1B4B` | `--color-card-foreground` |
-| Muted | `#EBEEF8` | `--color-muted` |
-| Muted Foreground | `#475569` | `--color-muted-foreground` |
-| Border | `#C7D2FE` | `--color-border` |
-| Destructive | `#DC2626` | `--color-destructive` |
-| On Destructive | `#FFFFFF` | `--color-on-destructive` |
-| Ring | `#4F46E5` | `--color-ring` |
+#### Core Dark Surfaces
+| Token | Hex | CSS Variable | Usage |
+| --- | --- | --- | --- |
+| Canvas / Background | `#131F24` | `--color-duo-bg` | Root body & sidebar background |
+| Card | `#182228` | `--color-duo-card` | Primary card & container surface |
+| Card Elevated | `#1F2D38` | `--color-duo-card-light` | Interactive/highlighted cards & modals |
+| Border | `#202F36` | `--color-duo-border` | Default 2px card & divider borders |
+| Border Light | `#2A3F4F` | `--color-duo-card-light-border` | Elevated card & input borders |
+| Card Bevel | `#141B20` | `--color-duo-card-bevel` | 3D tactile bottom bevel for neutral cards |
+| Locked Surface | `#2B3942` | `--color-duo-locked` | Locked curriculum nodes |
+| Locked Border | `#1E282F` | `--color-duo-locked-border` | Locked node bevel |
 
-**Color Notes:** Playful indigo + energetic orange [Accent adjusted from #F97316]
+#### Typography Colors
+| Token | Hex | CSS Variable | Usage |
+| --- | --- | --- | --- |
+| Text Primary | `#FFFFFF` | `--color-duo-text` | Headings, active labels, timer digits |
+| Text Body | `#E5E7EB` | `--color-duo-text-body` | Explanations & long-form copy |
+| Text Muted | `#8B9EA8` | `--color-duo-text-muted` | Subtitles, metadata, inactive nav |
+| Text Subtle | `#52656D` | `--color-duo-text-subtle` | Placeholders, disabled captions |
+
+#### Semantic 3D Face / Bevel Pairs
+| Semantic Role | Face Hex | Bevel Hex | CSS Variables |
+| --- | --- | --- | --- |
+| Primary / Mastery (Green) | `#58CC02` | `#46A302` | `--color-duo-green` / `--color-duo-green-dark` |
+| Focus / Info (Blue) | `#1CB0F6` | `#1899D6` | `--color-duo-blue` / `--color-duo-blue-dark` |
+| Reward / Streak / Gems (Gold) | `#FFC800` | `#D9A700` | `--color-duo-gold` / `--color-duo-gold-dark` |
+| Warning / Inspection (Orange) | `#FF9600` | `#CC7800` | `--color-duo-orange` / `--color-duo-orange-dark` |
+| Error / Hearts / DNF (Red) | `#FF4B4B` | `#EA2B2B` | `--color-duo-red` / `--color-duo-red-dark` |
+| Special / OLL / Pro (Purple) | `#A855F7` | `#7E22CE` | `--color-duo-purple` / `--color-duo-purple-dark` |
 
 ### Typography
+- **Display / Heading Font**: `Rubik` (`--font-display`, weights 600–900)
+- **Body Font**: `Nunito Sans` (`--font-sans`, weights 400–700)
+- **Monospace / Timer / Notation Font**: `JetBrains Mono` (`--font-mono`, `tabular-nums` for WCA timer)
 
-- **Heading Font:** Baloo 2
-- **Body Font:** Comic Neue
-- **Mood:** kids, education, playful, friendly, colorful, learning
-- **Google Fonts:** [Baloo 2 + Comic Neue](https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;500;600;700&family=Comic+Neue:wght@300;400;700&display=swap)
+### Tactile 3D Physics (Zero-Layout-Shift)
+Buttons and interactive cards use bottom-only `box-shadow` bevels (`0 4px 0 <bevel>`), compressing to `translateY(2px)` + `0 2px 0 <bevel>` on `:active` so surrounding layout never shifts.
 
-**CSS Import:**
-```css
-@import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;500;600;700&family=Comic+Neue:wght@300;400;700&display=swap');
-```
-
-### Spacing Variables
-
-| Token | Value | Usage |
-|-------|-------|-------|
-| `--space-xs` | `4px` / `0.25rem` | Tight gaps |
-| `--space-sm` | `8px` / `0.5rem` | Icon gaps, inline spacing |
-| `--space-md` | `16px` / `1rem` | Standard padding |
-| `--space-lg` | `24px` / `1.5rem` | Section padding |
-| `--space-xl` | `32px` / `2rem` | Large gaps |
-| `--space-2xl` | `48px` / `3rem` | Section margins |
-| `--space-3xl` | `64px` / `4rem` | Hero padding |
-
-### Shadow Depths
-
-| Level | Value | Usage |
-|-------|-------|-------|
-| `--shadow-sm` | `0 1px 2px rgba(0,0,0,0.05)` | Subtle lift |
-| `--shadow-md` | `0 4px 6px rgba(0,0,0,0.1)` | Cards, buttons |
-| `--shadow-lg` | `0 10px 15px rgba(0,0,0,0.1)` | Modals, dropdowns |
-| `--shadow-xl` | `0 20px 25px rgba(0,0,0,0.15)` | Hero images, featured cards |
-
----
-
-## Component Specs
-
-### Buttons
-
-```css
-/* Primary Button */
-.btn-primary {
-  background: #EA580C;
-  color: white;
-  padding: 12px 24px;
-  border-radius: 8px;
-  font-weight: 600;
-  transition: all 200ms ease;
-  cursor: pointer;
-}
-
-.btn-primary:hover {
-  opacity: 0.9;
-  transform: translateY(-1px);
-}
-
-/* Secondary Button */
-.btn-secondary {
-  background: transparent;
-  color: #4F46E5;
-  border: 2px solid #4F46E5;
-  padding: 12px 24px;
-  border-radius: 8px;
-  font-weight: 600;
-  transition: all 200ms ease;
-  cursor: pointer;
-}
-```
-
-### Cards
-
-```css
-.card {
-  background: #EEF2FF;
-  border-radius: 12px;
-  padding: 24px;
-  box-shadow: var(--shadow-md);
-  transition: all 200ms ease;
-  cursor: pointer;
-}
-
-.card:hover {
-  box-shadow: var(--shadow-lg);
-  transform: translateY(-2px);
-}
-```
-
-### Inputs
-
-```css
-.input {
-  padding: 12px 16px;
-  border: 1px solid #E2E8F0;
-  border-radius: 8px;
-  font-size: 16px;
-  transition: border-color 200ms ease;
-}
-
-.input:focus {
-  border-color: #4F46E5;
-  outline: none;
-  box-shadow: 0 0 0 3px #4F46E520;
-}
-```
-
-### Modals
-
-```css
-.modal-overlay {
-  background: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(4px);
-}
-
-.modal {
-  background: white;
-  border-radius: 16px;
-  padding: 32px;
-  box-shadow: var(--shadow-xl);
-  max-width: 500px;
-  width: 90%;
-}
-```
-
----
-
-## Style Guidelines
-
-**Style:** Claymorphism
-
-**Keywords:** Soft 3D, chunky, playful, toy-like, bubbly, thick borders (3-4px), double shadows, rounded (16-24px)
-
-**Best For:** Educational apps, children's apps, SaaS platforms, creative tools, fun-focused, onboarding, casual games
-
-**Key Effects:** Inner+outer shadows (subtle, no hard lines), soft press (200ms ease-out), fluffy elements, smooth transitions
-
-### Page Pattern
-
-**Pattern Name:** Feature-Rich Showcase
-
-- **Conversion Strategy:** Clear feature hierarchy. One key message per card. Strong CTA repetition.
-- **CTA Placement:** Hero (sticky) + After features + Bottom
-- **Section Order:** Hero (value prop) > Feature grid/cards (4-6) > Use cases or benefits > Social proof or logos > CTA
-
----
-
-## Anti-Patterns (Do NOT Use)
-
-- ❌ Dark modes
-- ❌ Complex jargon
-
-### Additional Forbidden Patterns
-
-- ❌ **Emojis as icons** — Use SVG icons (Heroicons, Lucide, Simple Icons)
-- ❌ **Missing cursor:pointer** — All clickable elements must have cursor:pointer
-- ❌ **Layout-shifting hovers** — Avoid scale transforms that shift layout
-- ❌ **Low contrast text** — Maintain 4.5:1 minimum contrast ratio
-- ❌ **Instant state changes** — Always use transitions (150-300ms)
-- ❌ **Invisible focus states** — Focus states must be visible for a11y
-
----
-
-## Pre-Delivery Checklist
-
-Before delivering any UI code, verify:
-
-- [ ] No emojis used as icons (use SVG instead)
-- [ ] All icons from consistent icon set (Heroicons/Lucide)
-- [ ] `cursor-pointer` on all clickable elements
-- [ ] Hover states with smooth transitions (150-300ms)
-- [ ] Light mode: text contrast 4.5:1 minimum
-- [ ] Focus states visible for keyboard navigation
-- [ ] `prefers-reduced-motion` respected
-- [ ] Responsive: 375px, 768px, 1024px, 1440px
-- [ ] No content hidden behind fixed navbars
-- [ ] No horizontal scroll on mobile
+### Layout Dimensions
+- **Desktop Sidebar**: `256px` (`--spacing-sidebar`)
+- **Top Header Bar**: `64px` (`--spacing-header`, `rgba(19, 31, 36, 0.94)` backdrop)
+- **Mobile Bottom Navigation**: Fixed bottom bar below `md` breakpoint
+- **Icons & Assets**: `lucide-react` icons + mascot/chest illustrations in `apps/web/public/images/`
+- **Accessibility**: Respect `@media (prefers-reduced-motion: reduce)` across all animations and 3D transitions.

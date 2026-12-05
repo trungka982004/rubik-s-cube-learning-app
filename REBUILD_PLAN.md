@@ -1,3 +1,6 @@
+> [!NOTE]
+> **Superseded**: This legacy Expo client-first rebuild plan has been superseded by the **Next.js 15 + NestJS 11 + PostgreSQL + Prisma** monorepo migration. See [README.md](./README.md) and [DEPLOYMENT.md](./DEPLOYMENT.md) for current architecture, setup, and deployment instructions.
+
 # Rubik's Learn — Kế Hoạch Rebuild Tối Ưu (UI & Tính Năng Lên Trước)
 
 > **Triết lý phát triển (Frontend-First & Feature-Driven)**: 

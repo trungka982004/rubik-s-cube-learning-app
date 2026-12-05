@@ -2,6 +2,7 @@ import { ConflictException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import * as argon2 from 'argon2';
+import * as bcrypt from 'bcryptjs';
 import { AuthService } from './auth.service';
 
 describe('AuthService', () => {
@@ -184,5 +185,42 @@ describe('AuthService', () => {
       where: { familyId, revokedAt: null },
       data: { revokedAt: expect.any(Date) },
     });
+  });
+
+  it('verifies legacy bcrypt password on login and transparently rehashes to Argon2', async () => {
+    const legacyHash = await bcrypt.hash('LegacyPass123!', 4);
+    const legacyUser = { ...baseUser, passwordHash: legacyHash };
+    prisma.user.findUnique.mockResolvedValue(legacyUser);
+    prisma.user.update.mockImplementation(async ({ data }) => ({
+      ...legacyUser,
+      passwordHash: data.passwordHash,
+    }));
+    prisma.refreshToken.create.mockResolvedValue({ id: 'rt-legacy' });
+
+    const bundle = await service.login({
+      email: 'cuber@example.com',
+      password: 'LegacyPass123!',
+    });
+
+    expect(bundle.user.email).toBe('cuber@example.com');
+    expect(bundle.accessToken).toBeTruthy();
+    expect(prisma.user.update).toHaveBeenCalledTimes(1);
+    const updatedHash = prisma.user.update.mock.calls[0][0].data.passwordHash as string;
+    expect(updatedHash).toMatch(/^\$argon2/);
+    expect(await argon2.verify(updatedHash, 'LegacyPass123!')).toBe(true);
+  });
+
+  it('rejects wrong password for legacy bcrypt hash without rehashing', async () => {
+    const legacyHash = await bcrypt.hash('LegacyPass123!', 4);
+    prisma.user.findUnique.mockResolvedValue({ ...baseUser, passwordHash: legacyHash });
+
+    await expect(
+      service.login({
+        email: 'cuber@example.com',
+        password: 'WrongPassword!',
+      })
+    ).rejects.toThrow(UnauthorizedException);
+
+    expect(prisma.user.update).not.toHaveBeenCalled();
   });
 });

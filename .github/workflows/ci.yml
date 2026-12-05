@@ -5,6 +5,12 @@ on:
     branches: [main, "feat/**"]
   pull_request:
     branches: [main, "feat/**"]
+  workflow_dispatch:
+    inputs:
+      run_e2e:
+        description: "Run Playwright E2E suite with PostgreSQL + Chromium"
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -46,3 +52,69 @@ jobs:
       - name: Build workspaces
         run: pnpm build
 
+  e2e:
+    name: Playwright E2E (Optional)
+    needs: quality
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_e2e == true || vars.RUN_E2E == 'true' }}
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: cubilingo
+          POSTGRES_PASSWORD: cubilingo_dev_pass
+          POSTGRES_DB: cubilingo_e2e
+        ports:
+          - "5432:5432"
+        options: >-
+          --health-cmd "pg_isready -U cubilingo -d cubilingo_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://cubilingo:cubilingo_dev_pass@localhost:5432/cubilingo_e2e?schema=public
+      PORT: 4000
+      FRONTEND_URL: http://localhost:3000
+      JWT_ACCESS_SECRET: ci-access-secret-minimum-32-characters-long
+      JWT_REFRESH_SECRET: ci-refresh-secret-minimum-32-characters-long
+      COOKIE_SECURE: "false"
+      API_INTERNAL_URL: http://localhost:4000
+      E2E_LIVE: "true"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build & Migrate & Seed API
+        run: |
+          pnpm db:generate
+          pnpm --filter @cubilingo/shared build
+          pnpm --filter @cubilingo/api prisma:migrate:deploy
+          pnpm --filter @cubilingo/api db:seed
+          pnpm --filter @cubilingo/api build
+          pnpm --filter @cubilingo/web build
+
+      - name: Install Playwright Chromium
+        run: pnpm --filter @cubilingo/web exec playwright install --with-deps chromium
+
+      - name: Start API and run Playwright E2E
+        run: |
+          pnpm --filter @cubilingo/api start:prod &
+          API_PID=$!
+          trap "kill $API_PID || true" EXIT
+          npx wait-on http://localhost:4000/health -t 30000
+          pnpm e2e
