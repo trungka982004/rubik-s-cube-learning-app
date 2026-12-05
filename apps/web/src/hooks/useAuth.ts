@@ -18,7 +18,7 @@ import { toast } from 'sonner';
 export const AUTH_QUERY_KEY = ['auth', 'me'] as const;
 
 interface AuthMeResponse {
-  user: AuthUser;
+  user: AuthUser | null;
 }
 
 export function useAuth() {
@@ -29,7 +29,7 @@ export function useAuth() {
     queryKey: AUTH_QUERY_KEY,
     queryFn: async () => {
       try {
-        const res = await api.get<AuthMeResponse>('/auth/me');
+        const res = await api.get<AuthMeResponse>('/auth/session', { skipAuthRefresh: true });
         return res.user ?? null;
       } catch (err) {
         if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {

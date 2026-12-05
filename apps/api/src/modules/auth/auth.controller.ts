@@ -15,6 +15,7 @@ import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { CurrentUser, type RequestUser } from '../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../../common/guards/optional-jwt-auth.guard';
 import type { AppEnv } from '../../config/env.schema';
 import { LoginBodyDto, RefreshBodyDto, RegisterBodyDto } from './auth.dto';
 import { AuthService } from './auth.service';
@@ -97,6 +98,33 @@ export class AuthController {
   @ApiOperation({ summary: 'Return currently authenticated user profile' })
   async me(@CurrentUser() user: RequestUser) {
     return this.authService.getMe(user.id);
+  }
+
+  @Get('session')
+  @UseGuards(OptionalJwtAuthGuard)
+  @ApiOperation({ summary: 'Return current user session or null without 401 console noise' })
+  async session(
+    @CurrentUser() user: RequestUser | null,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response
+  ) {
+    if (user) {
+      return this.authService.getMe(user.id);
+    }
+    const refreshCookie =
+      typeof req.cookies?.[REFRESH_TOKEN_COOKIE] === 'string'
+        ? req.cookies[REFRESH_TOKEN_COOKIE]
+        : undefined;
+    if (refreshCookie) {
+      try {
+        const bundle = await this.authService.refresh(refreshCookie);
+        this.setAuthCookies(res, bundle.accessToken, bundle.refreshToken);
+        return { user: bundle.user };
+      } catch {
+        this.clearAuthCookies(res);
+      }
+    }
+    return { user: null };
   }
 
   private setAuthCookies(res: Response, accessToken: string, refreshToken: string): void {
