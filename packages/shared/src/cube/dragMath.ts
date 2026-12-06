@@ -156,4 +156,3 @@ export function resolveMoveFromSurfaceDrag(
   const isClockwiseWca = quarterTurns === spec.axisSign;
   return isClockwiseWca ? spec.base : `${spec.base}'`;
 }
-

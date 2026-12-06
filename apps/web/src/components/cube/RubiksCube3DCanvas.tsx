@@ -33,4 +33,8 @@ export function RubiksCube3DCanvas(props: RubiksCube3DProps) {
   return <DynamicRubiksCube3D {...props} />;
 }
 
-export type { RubiksCube3DHandle, RubiksCube3DProps } from '@/components/cube/RubiksCube3DInner';
+export type {
+  CubeFaceSnapshot,
+  RubiksCube3DHandle,
+  RubiksCube3DProps,
+} from '@/components/cube/RubiksCube3DInner';

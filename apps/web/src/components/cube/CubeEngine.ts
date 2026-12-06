@@ -4,15 +4,21 @@ import {
   type CubeSituation,
   type ParsedMove,
   STANDARD_FACE_COLORS,
+  type Vec3Int,
   getCubeSituation,
   parseAlgorithm,
   parseMove,
+  resolveMoveFromSurfaceDrag,
 } from '@cubilingo/shared';
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+
+export type CubeFaceSnapshot = Record<CubeFace, string[][]>;
 
 export interface CubeEngineOptions {
   container: HTMLElement;
   interactive?: boolean;
+  enableLayerDrag?: boolean;
   autoRotate?: boolean;
   highlightFace?: CubeFace | null;
   lessonId?: string;
@@ -21,7 +27,24 @@ export interface CubeEngineOptions {
   moveDurationMs?: number;
   onMoveComplete?: (move: ParsedMove) => void;
   onQueueStateChange?: (isAnimating: boolean) => void;
+  onStateChange?: (faces: CubeFaceSnapshot) => void;
   onContextLost?: () => void;
+}
+
+interface StickerUserData {
+  isSticker: true;
+  faceKey: CubeFace;
+  stickerHex: string;
+  cubieGroup: THREE.Group;
+}
+
+interface SurfaceDragState {
+  startClientX: number;
+  startClientY: number;
+  hitPointWorld: THREE.Vector3;
+  cubieGroup: THREE.Group;
+  faceNormal: Vec3Int;
+  cubiePosition: Vec3Int;
 }
 
 interface QueuedMove {
@@ -71,9 +94,38 @@ const SKIN_STYLES: Record<CubeColorScheme, SkinStyle> = {
 };
 
 const ALL_FACES: readonly CubeFace[] = ['R', 'L', 'U', 'D', 'F', 'B'];
+const SURFACE_DRAG_THRESHOLD_PX = 18;
 
 function isCubeFace(value: string | null | undefined): value is CubeFace {
   return Boolean(value && ALL_FACES.includes(value as CubeFace));
+}
+
+function clampLayerCoord(value: number): -1 | 0 | 1 {
+  const rounded = Math.round(value);
+  if (rounded <= -1) return -1;
+  if (rounded >= 1) return 1;
+  return 0;
+}
+
+function snapCubiePosition(vec: THREE.Vector3): Vec3Int {
+  return {
+    x: clampLayerCoord(vec.x),
+    y: clampLayerCoord(vec.y),
+    z: clampLayerCoord(vec.z),
+  };
+}
+
+function snapPrincipalNormal(vec: THREE.Vector3): Vec3Int {
+  const ax = Math.abs(vec.x);
+  const ay = Math.abs(vec.y);
+  const az = Math.abs(vec.z);
+  if (ax >= ay && ax >= az) {
+    return { x: vec.x >= 0 ? 1 : -1, y: 0, z: 0 };
+  }
+  if (ay >= ax && ay >= az) {
+    return { x: 0, y: vec.y >= 0 ? 1 : -1, z: 0 };
+  }
+  return { x: 0, y: 0, z: vec.z >= 0 ? 1 : -1 };
 }
 
 function getCameraAnglesForFace(
@@ -109,12 +161,17 @@ export class CubeEngine {
   private readonly cubeGroup: THREE.Group;
 
   private cubies: THREE.Group[] = [];
+  private stickerMeshes: THREE.Object3D[] = [];
   private highlightOverlayMesh: THREE.Mesh | null = null;
+  private shadowPlaneMesh: THREE.Mesh | null = null;
   private disposableGeometries: THREE.BufferGeometry[] = [];
   private disposableMaterials: THREE.Material[] = [];
   private disposableTextures: THREE.Texture[] = [];
+  private sceneGeometries: THREE.BufferGeometry[] = [];
+  private sceneMaterials: THREE.Material[] = [];
 
   private interactive: boolean;
+  private enableLayerDrag: boolean;
   private autoRotate: boolean;
   private highlightFace: CubeFace | null;
   private situationKey?: string;
@@ -123,11 +180,15 @@ export class CubeEngine {
 
   private onMoveComplete?: (move: ParsedMove) => void;
   private onQueueStateChange?: (isAnimating: boolean) => void;
+  private onStateChange?: (faces: CubeFaceSnapshot) => void;
   private onContextLost?: () => void;
 
   private isDragging = false;
   private activePointerId: number | null = null;
   private previousPointer = { x: 0, y: 0 };
+  private surfaceDrag: SurfaceDragState | null = null;
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly pointerNdc = new THREE.Vector2();
 
   private animFrameId = 0;
   private moveFrameId = 0;
@@ -144,6 +205,7 @@ export class CubeEngine {
   constructor(options: CubeEngineOptions) {
     this.container = options.container;
     this.interactive = options.interactive ?? true;
+    this.enableLayerDrag = options.enableLayerDrag ?? true;
     this.autoRotate = options.autoRotate ?? false;
     this.highlightFace = options.highlightFace ?? null;
     this.situationKey = options.lessonId ?? options.situation;
@@ -151,6 +213,7 @@ export class CubeEngine {
     this.moveDurationMs = options.moveDurationMs ?? 220;
     this.onMoveComplete = options.onMoveComplete;
     this.onQueueStateChange = options.onQueueStateChange;
+    this.onStateChange = options.onStateChange;
     this.onContextLost = options.onContextLost;
 
     const width = Math.max(120, this.container.clientWidth || 260);
@@ -169,6 +232,8 @@ export class CubeEngine {
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.setSize(width, height, false);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
     this.renderer.domElement.style.display = 'block';
@@ -177,17 +242,45 @@ export class CubeEngine {
     this.container.innerHTML = '';
     this.container.appendChild(this.renderer.domElement);
 
-    // Lighting
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.95);
+    // Studio 3-point + hemisphere lighting
+    const ambientLight = new THREE.AmbientLight(0xffffff, 1.15);
     this.scene.add(ambientLight);
 
-    const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.85);
-    dirLight1.position.set(8, 12, 10);
-    this.scene.add(dirLight1);
+    const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0x1e293b, 0.85);
+    this.scene.add(hemiLight);
 
-    const dirLight2 = new THREE.DirectionalLight(0xffffff, 0.35);
-    dirLight2.position.set(-8, -8, -8);
-    this.scene.add(dirLight2);
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.85);
+    keyLight.position.set(8, 14, 10);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.width = 1024;
+    keyLight.shadow.mapSize.height = 1024;
+    keyLight.shadow.camera.near = 1;
+    keyLight.shadow.camera.far = 35;
+    keyLight.shadow.camera.left = -4;
+    keyLight.shadow.camera.right = 4;
+    keyLight.shadow.camera.top = 4;
+    keyLight.shadow.camera.bottom = -4;
+    keyLight.shadow.bias = -0.0005;
+    this.scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight(0x93c5fd, 0.75);
+    fillLight.position.set(-9, -6, -8);
+    this.scene.add(fillLight);
+
+    const rimLight = new THREE.DirectionalLight(0xfde047, 0.4);
+    rimLight.position.set(0, -10, 8);
+    this.scene.add(rimLight);
+
+    // Subtle ground shadow catcher plane (tracked in sceneGeometries/sceneMaterials so rebuildCube never disposes it)
+    const shadowPlaneGeo = new THREE.PlaneGeometry(14, 14);
+    const shadowPlaneMat = new THREE.ShadowMaterial({ opacity: 0.2 });
+    this.sceneGeometries.push(shadowPlaneGeo);
+    this.sceneMaterials.push(shadowPlaneMat);
+    this.shadowPlaneMesh = new THREE.Mesh(shadowPlaneGeo, shadowPlaneMat);
+    this.shadowPlaneMesh.rotation.x = -Math.PI / 2;
+    this.shadowPlaneMesh.position.y = -2.65;
+    this.shadowPlaneMesh.receiveShadow = true;
+    this.scene.add(this.shadowPlaneMesh);
 
     this.cubeGroup = new THREE.Group();
     this.scene.add(this.cubeGroup);
@@ -253,7 +346,9 @@ export class CubeEngine {
       }
     }
     this.cubies = [];
+    this.stickerMeshes = [];
     this.highlightOverlayMesh = null;
+    this.surfaceDrag = null;
 
     for (const geo of this.disposableGeometries) {
       geo.dispose();
@@ -271,7 +366,6 @@ export class CubeEngine {
 
   private createCenterStickerTexture(
     faceName: CubeFace,
-    bgColorHex: number,
     isHighlighted: boolean
   ): THREE.CanvasTexture | null {
     if (typeof document === 'undefined') return null;
@@ -282,49 +376,35 @@ export class CubeEngine {
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
 
-    const hexStr = `#${bgColorHex.toString(16).padStart(6, '0')}`;
-    ctx.fillStyle = hexStr;
-    ctx.fillRect(0, 0, 256, 256);
-
-    ctx.lineWidth = 14;
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.3)';
-    ctx.strokeRect(7, 7, 242, 242);
+    ctx.clearRect(0, 0, 256, 256);
 
     if (isHighlighted) {
-      ctx.lineWidth = 24;
-      ctx.strokeStyle = '#FFFFFF';
-      ctx.strokeRect(12, 12, 232, 232);
-
-      ctx.lineWidth = 14;
-      ctx.strokeStyle = '#FDE047';
-      ctx.strokeRect(22, 22, 212, 212);
-
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.82)';
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
       ctx.beginPath();
-      ctx.arc(128, 128, 92, 0, Math.PI * 2);
+      ctx.arc(128, 128, 96, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.lineWidth = 9;
+      ctx.lineWidth = 12;
       ctx.strokeStyle = '#FDE047';
       ctx.stroke();
 
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = '900 120px Rubik, sans-serif';
+      ctx.font = '900 124px Rubik, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(faceName, 128, 134);
     } else {
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.44)';
       ctx.beginPath();
-      ctx.arc(128, 128, 72, 0, Math.PI * 2);
+      ctx.arc(128, 128, 76, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.lineWidth = 5;
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
       ctx.stroke();
 
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = '800 86px Rubik, sans-serif';
+      ctx.font = '800 90px Rubik, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(faceName, 128, 132);
@@ -452,17 +532,20 @@ export class CubeEngine {
 
     const skinStyle = SKIN_STYLES[this.skin];
 
-    // Share base core & sticker geometries across all 27 cubies for optimal GPU memory
-    const sharedBaseGeo = this.trackGeometry(new THREE.BoxGeometry(0.96, 0.96, 0.96));
+    // Share speedcube rounded core, raised sticker, and center badge geometries across all 27 cubies
+    const sharedBaseGeo = this.trackGeometry(new RoundedBoxGeometry(0.95, 0.95, 0.95, 4, 0.085));
     const sharedCoreMat = this.trackMaterial(
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         color: skinStyle.coreColor,
         roughness: skinStyle.coreRoughness,
         metalness: skinStyle.coreMetalness,
+        clearcoat: 0.55,
+        clearcoatRoughness: 0.22,
       })
     );
-    const sharedStickerGeo = this.trackGeometry(new THREE.PlaneGeometry(0.84, 0.84));
-    const offset = 0.485;
+    const sharedStickerGeo = this.trackGeometry(new RoundedBoxGeometry(0.81, 0.81, 0.04, 3, 0.045));
+    const sharedCenterBadgeGeo = this.trackGeometry(new THREE.PlaneGeometry(0.7, 0.7));
+    const offset = 0.468;
 
     const addSticker = (
       cubieGroup: THREE.Group,
@@ -476,47 +559,58 @@ export class CubeEngine {
       isCenter: boolean
     ) => {
       const isHighlighted = activeFace === faceName;
-      let mat: THREE.MeshStandardMaterial;
+      const stickerHex = `#${color.toString(16).padStart(6, '0')}`;
 
-      if (isCenter) {
-        const texture = this.createCenterStickerTexture(faceName, color, isHighlighted);
-        mat = this.trackMaterial(
-          new THREE.MeshStandardMaterial({
-            map: texture ?? undefined,
-            color,
-            roughness: skinStyle.stickerRoughness,
-            metalness: 0.05,
-            side: THREE.DoubleSide,
-            emissive: isHighlighted
-              ? new THREE.Color(0x38bdf8)
-              : skinStyle.stickerEmissiveBoost > 0
-                ? new THREE.Color(color)
-                : new THREE.Color(0x000000),
-            emissiveIntensity: isHighlighted ? 0.35 : skinStyle.stickerEmissiveBoost,
-          })
-        );
-      } else {
-        mat = this.trackMaterial(
-          new THREE.MeshStandardMaterial({
-            color,
-            roughness: skinStyle.stickerRoughness,
-            metalness: 0.05,
-            side: THREE.DoubleSide,
-            emissive: isHighlighted
-              ? new THREE.Color(0x224466)
-              : skinStyle.stickerEmissiveBoost > 0
-                ? new THREE.Color(color)
-                : new THREE.Color(0x000000),
-            emissiveIntensity: isHighlighted ? 0.2 : skinStyle.stickerEmissiveBoost,
-          })
-        );
-      }
+      const mat = this.trackMaterial(
+        new THREE.MeshPhysicalMaterial({
+          color,
+          roughness: skinStyle.stickerRoughness,
+          metalness: 0.04,
+          clearcoat: 0.92,
+          clearcoatRoughness: 0.08,
+          emissive: isHighlighted
+            ? new THREE.Color(isCenter ? 0x38bdf8 : 0x224466)
+            : skinStyle.stickerEmissiveBoost > 0
+              ? new THREE.Color(color)
+              : new THREE.Color(0x000000),
+          emissiveIntensity: isHighlighted
+            ? isCenter
+              ? 0.35
+              : 0.2
+            : skinStyle.stickerEmissiveBoost,
+        })
+      );
 
       const sticker = new THREE.Mesh(sharedStickerGeo, mat);
       sticker.position.set(posX, posY, posZ);
       sticker.rotation.x = rotX;
       sticker.rotation.y = rotY;
+      sticker.receiveShadow = true;
+      sticker.userData = {
+        isSticker: true,
+        faceKey: faceName,
+        stickerHex,
+        cubieGroup,
+      } satisfies StickerUserData;
+
+      if (isCenter) {
+        const badgeTexture = this.createCenterStickerTexture(faceName, isHighlighted);
+        if (badgeTexture) {
+          const badgeMat = this.trackMaterial(
+            new THREE.MeshBasicMaterial({
+              map: badgeTexture,
+              transparent: true,
+              depthWrite: false,
+            })
+          );
+          const badgeMesh = new THREE.Mesh(sharedCenterBadgeGeo, badgeMat);
+          badgeMesh.position.set(0, 0, 0.022);
+          sticker.add(badgeMesh);
+        }
+      }
+
       cubieGroup.add(sticker);
+      this.stickerMeshes.push(sticker);
     };
 
     const resolveColor = (x: number, y: number, z: number, face: CubeFace): number => {
@@ -535,6 +629,8 @@ export class CubeEngine {
           cubieGroup.userData = { initialX: x, initialY: y, initialZ: z };
 
           const baseMesh = new THREE.Mesh(sharedBaseGeo, sharedCoreMat);
+          baseMesh.castShadow = true;
+          baseMesh.receiveShadow = true;
           cubieGroup.add(baseMesh);
 
           if (x === 1) {
@@ -628,6 +724,8 @@ export class CubeEngine {
         this.cubeGroup.add(this.highlightOverlayMesh);
       }
     }
+
+    this.onStateChange?.(this.getFaceSnapshot());
   }
 
   public setAutoRotate(enabled: boolean): void {
@@ -636,6 +734,90 @@ export class CubeEngine {
 
   public setInteractive(interactive: boolean): void {
     this.interactive = interactive;
+  }
+
+  public setEnableLayerDrag(enabled: boolean): void {
+    this.enableLayerDrag = enabled;
+    if (!enabled) {
+      this.surfaceDrag = null;
+    }
+  }
+
+  public getFaceSnapshot(): CubeFaceSnapshot {
+    const createEmptyFace = (): string[][] => [
+      ['#1e293b', '#1e293b', '#1e293b'],
+      ['#1e293b', '#1e293b', '#1e293b'],
+      ['#1e293b', '#1e293b', '#1e293b'],
+    ];
+
+    const snapshot: CubeFaceSnapshot = {
+      U: createEmptyFace(),
+      D: createEmptyFace(),
+      F: createEmptyFace(),
+      B: createEmptyFace(),
+      R: createEmptyFace(),
+      L: createEmptyFace(),
+    };
+
+    this.cubeGroup.updateMatrixWorld(true);
+    const invCubeMatrix = this.cubeGroup.matrixWorld.clone().invert();
+    const cubeWorldQuat = new THREE.Quaternion();
+    this.cubeGroup.getWorldQuaternion(cubeWorldQuat);
+    const invCubeQuat = cubeWorldQuat.clone().invert();
+
+    const cubieWorldPos = new THREE.Vector3();
+    const stickerWorldQuat = new THREE.Quaternion();
+    const localNormal = new THREE.Vector3();
+
+    for (const sticker of this.stickerMeshes) {
+      const data = sticker.userData as StickerUserData | undefined;
+      if (!data?.isSticker) continue;
+
+      sticker.getWorldQuaternion(stickerWorldQuat);
+      localNormal.set(0, 0, 1).applyQuaternion(stickerWorldQuat).applyQuaternion(invCubeQuat);
+      const n = snapPrincipalNormal(localNormal);
+
+      data.cubieGroup.getWorldPosition(cubieWorldPos);
+      cubieWorldPos.applyMatrix4(invCubeMatrix);
+      const pos = snapCubiePosition(cubieWorldPos);
+
+      let face: CubeFace;
+      let row: number;
+      let col: number;
+
+      if (n.y === 1) {
+        face = 'U';
+        row = pos.z + 1;
+        col = pos.x + 1;
+      } else if (n.y === -1) {
+        face = 'D';
+        row = 1 - pos.z;
+        col = pos.x + 1;
+      } else if (n.z === 1) {
+        face = 'F';
+        row = 1 - pos.y;
+        col = pos.x + 1;
+      } else if (n.z === -1) {
+        face = 'B';
+        row = 1 - pos.y;
+        col = 1 - pos.x;
+      } else if (n.x === 1) {
+        face = 'R';
+        row = 1 - pos.y;
+        col = 1 - pos.z;
+      } else {
+        face = 'L';
+        row = 1 - pos.y;
+        col = pos.z + 1;
+      }
+
+      const targetRow = snapshot[face][row];
+      if (targetRow && col >= 0 && col <= 2) {
+        targetRow[col] = data.stickerHex;
+      }
+    }
+
+    return snapshot;
   }
 
   public setHighlightFace(face: CubeFace | null): void {
@@ -771,6 +953,7 @@ export class CubeEngine {
 
         this.cubeGroup.remove(pivot);
         this.onMoveComplete?.(move);
+        this.onStateChange?.(this.getFaceSnapshot());
         this.processNextMove();
       }
     };
@@ -780,18 +963,95 @@ export class CubeEngine {
 
   private handlePointerDown(e: PointerEvent): void {
     if (!this.interactive) return;
-    this.isDragging = true;
+
     this.activePointerId = e.pointerId;
     this.previousPointer = { x: e.clientX, y: e.clientY };
+
+    if (this.enableLayerDrag && !this.isRotating && this.stickerMeshes.length > 0) {
+      const rect = this.renderer.domElement.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        this.pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        this.pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+        this.cubeGroup.updateMatrixWorld(true);
+        this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+        const hits = this.raycaster.intersectObjects(this.stickerMeshes, false);
+        const hit = hits[0];
+
+        if (hit) {
+          const hitMesh = hit.object as THREE.Mesh;
+          const data = hitMesh.userData as StickerUserData | undefined;
+          if (data?.isSticker) {
+            const stickerWorldQuat = new THREE.Quaternion();
+            hitMesh.getWorldQuaternion(stickerWorldQuat);
+
+            const cubeWorldQuat = new THREE.Quaternion();
+            this.cubeGroup.getWorldQuaternion(cubeWorldQuat);
+            const invCubeQuat = cubeWorldQuat.clone().invert();
+
+            const localNormal = new THREE.Vector3(0, 0, 1)
+              .applyQuaternion(stickerWorldQuat)
+              .applyQuaternion(invCubeQuat);
+
+            this.surfaceDrag = {
+              startClientX: e.clientX,
+              startClientY: e.clientY,
+              hitPointWorld: hit.point.clone(),
+              cubieGroup: data.cubieGroup,
+              faceNormal: snapPrincipalNormal(localNormal),
+              cubiePosition: snapCubiePosition(data.cubieGroup.position),
+            };
+            this.isDragging = false;
+            return;
+          }
+        }
+      }
+    }
+
+    this.surfaceDrag = null;
+    this.isDragging = true;
   }
 
   private handlePointerMove(e: PointerEvent): void {
-    if (
-      !this.isDragging ||
-      (this.activePointerId !== null && e.pointerId !== this.activePointerId)
-    ) {
+    if (this.activePointerId !== null && e.pointerId !== this.activePointerId) {
       return;
     }
+
+    if (this.surfaceDrag) {
+      const dx = e.clientX - this.surfaceDrag.startClientX;
+      const dy = e.clientY - this.surfaceDrag.startClientY;
+      if (Math.hypot(dx, dy) < SURFACE_DRAG_THRESHOLD_PX) {
+        return;
+      }
+
+      const cameraRight = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
+      const cameraUp = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
+      const worldDrag = new THREE.Vector3()
+        .addScaledVector(cameraRight, dx)
+        .addScaledVector(cameraUp, -dy);
+
+      const invCubeQuat = this.cubeGroup.quaternion.clone().invert();
+      const localDrag = worldDrag.applyQuaternion(invCubeQuat);
+
+      const move = resolveMoveFromSurfaceDrag(
+        this.surfaceDrag.faceNormal,
+        this.surfaceDrag.cubiePosition,
+        localDrag
+      );
+
+      this.surfaceDrag = null;
+      this.activePointerId = null;
+
+      if (move) {
+        this.executeMove(move);
+      }
+      return;
+    }
+
+    if (!this.isDragging) {
+      return;
+    }
+
     const deltaX = e.clientX - this.previousPointer.x;
     const deltaY = e.clientY - this.previousPointer.y;
 
@@ -804,6 +1064,7 @@ export class CubeEngine {
   private handlePointerUp(e: PointerEvent): void {
     if (this.activePointerId !== null && e.pointerId !== this.activePointerId) return;
     this.isDragging = false;
+    this.surfaceDrag = null;
     this.activePointerId = null;
   }
 
@@ -817,7 +1078,7 @@ export class CubeEngine {
       if (this.disposed) return;
       this.animFrameId = requestAnimationFrame(animate);
 
-      if (this.autoRotate && !this.isDragging && !this.isRotating) {
+      if (this.autoRotate && !this.isDragging && !this.surfaceDrag && !this.isRotating) {
         this.cubeGroup.rotation.y += 0.0065;
       }
 
@@ -855,6 +1116,18 @@ export class CubeEngine {
     dom.removeEventListener('webglcontextlost', this.onContextLostBound);
 
     this.clearCubeResources();
+    if (this.shadowPlaneMesh) {
+      this.scene.remove(this.shadowPlaneMesh);
+      this.shadowPlaneMesh = null;
+    }
+    for (const geo of this.sceneGeometries) {
+      geo.dispose();
+    }
+    for (const mat of this.sceneMaterials) {
+      mat.dispose();
+    }
+    this.sceneGeometries = [];
+    this.sceneMaterials = [];
     this.renderer.dispose();
     this.container.innerHTML = '';
   }

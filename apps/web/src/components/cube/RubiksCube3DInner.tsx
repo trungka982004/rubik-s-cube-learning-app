@@ -1,14 +1,17 @@
 'use client';
 
-import { CubeEngine } from '@/components/cube/CubeEngine';
+import { CubeEngine, type CubeFaceSnapshot } from '@/components/cube/CubeEngine';
+import { CubeNet2D } from '@/components/cube/CubeNet2D';
 import { KeycapBadge } from '@/components/cubilingo/KeycapBadge';
 import { TactileButton } from '@/components/cubilingo/TactileButton';
 import { audioService } from '@/lib/audio';
 import { cn } from '@/lib/utils';
 import type { CubeColorScheme, CubeFace, ParsedMove } from '@cubilingo/shared';
 import { generateWCAScramble } from '@cubilingo/shared';
-import { Pause, Play, RotateCcw, Shuffle } from 'lucide-react';
+import { Grid2x2, Pause, Play, RotateCcw, Shuffle } from 'lucide-react';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+
+export type { CubeFaceSnapshot };
 
 export interface RubiksCube3DHandle {
   executeMove: (move: string) => boolean;
@@ -22,6 +25,8 @@ export interface RubiksCube3DHandle {
 export interface RubiksCube3DProps {
   size?: number;
   interactive?: boolean;
+  enableLayerDrag?: boolean;
+  show2DNetToggle?: boolean;
   autoRotateInitial?: boolean;
   bareMode?: boolean;
   highlightFace?: CubeFace | null;
@@ -29,6 +34,7 @@ export interface RubiksCube3DProps {
   situation?: string;
   skin?: CubeColorScheme;
   onMove?: (move: ParsedMove) => void;
+  onStateChange?: (faces: CubeFaceSnapshot) => void;
   onScrambleGenerated?: (moves: string[]) => void;
   className?: string;
 }
@@ -40,6 +46,8 @@ export const RubiksCube3DInner = forwardRef<RubiksCube3DHandle, RubiksCube3DProp
     {
       size = 260,
       interactive = true,
+      enableLayerDrag = true,
+      show2DNetToggle = true,
       autoRotateInitial = false,
       bareMode = false,
       highlightFace = null,
@@ -47,6 +55,7 @@ export const RubiksCube3DInner = forwardRef<RubiksCube3DHandle, RubiksCube3DProp
       situation,
       skin = 'standard',
       onMove,
+      onStateChange,
       onScrambleGenerated,
       className,
     },
@@ -54,11 +63,17 @@ export const RubiksCube3DInner = forwardRef<RubiksCube3DHandle, RubiksCube3DProp
   ) {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const engineRef = useRef<CubeEngine | null>(null);
+    const onMoveRef = useRef(onMove);
+    const onStateChangeRef = useRef(onStateChange);
+    onMoveRef.current = onMove;
+    onStateChangeRef.current = onStateChange;
 
     const [autoRotate, setAutoRotate] = useState(autoRotateInitial);
     const [isAnimating, setIsAnimating] = useState(false);
     const [scrambleSteps, setScrambleSteps] = useState<Array<{ id: string; token: string }>>([]);
     const [contextLost, setContextLost] = useState(false);
+    const [faceSnapshot, setFaceSnapshot] = useState<CubeFaceSnapshot | null>(null);
+    const [show2DNet, setShow2DNet] = useState(false);
 
     // biome-ignore lint/correctness/useExhaustiveDependencies: engine lifecycle mounts once and updates reactively via dedicated setter effects
     useEffect(() => {
@@ -68,6 +83,7 @@ export const RubiksCube3DInner = forwardRef<RubiksCube3DHandle, RubiksCube3DProp
       const engine = new CubeEngine({
         container: el,
         interactive,
+        enableLayerDrag,
         autoRotate: autoRotateInitial,
         highlightFace,
         lessonId,
@@ -75,9 +91,13 @@ export const RubiksCube3DInner = forwardRef<RubiksCube3DHandle, RubiksCube3DProp
         skin,
         onMoveComplete: (move) => {
           audioService.playSound('cubeTurn');
-          onMove?.(move);
+          onMoveRef.current?.(move);
         },
         onQueueStateChange: setIsAnimating,
+        onStateChange: (snapshot) => {
+          setFaceSnapshot(snapshot);
+          onStateChangeRef.current?.(snapshot);
+        },
         onContextLost: () => setContextLost(true),
       });
 
@@ -96,6 +116,10 @@ export const RubiksCube3DInner = forwardRef<RubiksCube3DHandle, RubiksCube3DProp
     useEffect(() => {
       engineRef.current?.setInteractive(interactive);
     }, [interactive]);
+
+    useEffect(() => {
+      engineRef.current?.setEnableLayerDrag(enableLayerDrag);
+    }, [enableLayerDrag]);
 
     useEffect(() => {
       engineRef.current?.setHighlightFace(highlightFace);
@@ -206,7 +230,22 @@ export const RubiksCube3DInner = forwardRef<RubiksCube3DHandle, RubiksCube3DProp
                 <RotateCcw className="size-3.5" />
                 Đặt lại
               </TactileButton>
+
+              {show2DNetToggle && (
+                <TactileButton
+                  size="sm"
+                  variant={show2DNet ? 'gold' : 'neutral'}
+                  onClick={() => setShow2DNet((prev) => !prev)}
+                >
+                  <Grid2x2 className="size-3.5" />
+                  2D Net
+                </TactileButton>
+              )}
             </div>
+
+            {show2DNetToggle && show2DNet && faceSnapshot && (
+              <CubeNet2D faces={faceSnapshot} highlightFace={highlightFace} />
+            )}
 
             <div className="flex flex-wrap items-center justify-center gap-1.5">
               {MANUAL_MOVES.map((token) => (
@@ -233,8 +272,10 @@ export const RubiksCube3DInner = forwardRef<RubiksCube3DHandle, RubiksCube3DProp
               </div>
             )}
 
-            <p className="text-center text-xs font-semibold text-duo-text-muted">
-              Giữ chuột hoặc chạm trên khối để xoay góc nhìn 3D tự do
+            <p className="rounded-full border border-duo-border bg-duo-bg/70 px-3 py-1 text-center text-[11px] font-bold text-duo-text-muted">
+              {enableLayerDrag
+                ? 'Kéo mặt để xoay tầng • Kéo nền để xoay góc'
+                : 'Giữ chuột hoặc chạm trên khối để xoay góc nhìn 3D tự do'}
             </p>
           </div>
         )}

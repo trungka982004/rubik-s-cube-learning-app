@@ -1,5 +1,7 @@
 'use client';
 
+import type { CubeFaceSnapshot } from '@/components/cube/CubeEngine';
+import { CubeNet2D } from '@/components/cube/CubeNet2D';
 import type { RubiksCube3DHandle } from '@/components/cube/RubiksCube3DInner';
 import { KeycapBadge } from '@/components/cubilingo/KeycapBadge';
 import { MascotAvatar } from '@/components/cubilingo/MascotAvatar';
@@ -29,6 +31,7 @@ import {
   ArrowRight,
   CheckCircle2,
   Gem,
+  Grid2x2,
   Heart,
   Play,
   RotateCcw,
@@ -72,6 +75,8 @@ export function LessonQuizView({ lessonId }: { lessonId: string }) {
   const [result, setResult] = useState<LessonAttemptResponse | null>(null);
   const [noHeartsOpen, setNoHeartsOpen] = useState(false);
   const [isPlayingDemo, setIsPlayingDemo] = useState(false);
+  const [faceSnapshot, setFaceSnapshot] = useState<CubeFaceSnapshot | null>(null);
+  const [show2DNet, setShow2DNet] = useState(false);
 
   const situation = useMemo(
     () => getCubeSituation(lesson?.cubeSituationKey || lesson?.id),
@@ -371,11 +376,21 @@ export function LessonQuizView({ lessonId }: { lessonId: string }) {
               size={240}
               bareMode
               interactive
+              enableLayerDrag
               lessonId={lesson.id}
               situation={lesson.cubeSituationKey}
               highlightFace={highlightFace}
               skin={activeSkin}
+              onStateChange={setFaceSnapshot}
             />
+
+            <p className="rounded-full border border-duo-border bg-duo-bg/70 px-3 py-0.5 text-center text-[11px] font-bold text-duo-text-muted">
+              Kéo mặt để xoay tầng • Kéo nền để xoay góc
+            </p>
+
+            {show2DNet && faceSnapshot && (
+              <CubeNet2D faces={faceSnapshot} highlightFace={highlightFace} compact />
+            )}
 
             {situation.interactiveTip && (
               <p className="text-center text-xs font-semibold text-duo-text-body">
@@ -409,7 +424,7 @@ export function LessonQuizView({ lessonId }: { lessonId: string }) {
               })}
             </div>
 
-            <div className="flex w-full items-center justify-center gap-2">
+            <div className="flex w-full flex-wrap items-center justify-center gap-2">
               {lesson.notation && (
                 <TactileButton
                   size="sm"
@@ -431,6 +446,14 @@ export function LessonQuizView({ lessonId }: { lessonId: string }) {
               >
                 <RotateCcw className="size-3.5" />
                 Đặt lại 3D
+              </TactileButton>
+              <TactileButton
+                size="sm"
+                variant={show2DNet ? 'gold' : 'neutral'}
+                onClick={() => setShow2DNet((prev) => !prev)}
+              >
+                <Grid2x2 className="size-3.5" />
+                2D Net
               </TactileButton>
             </div>
           </div>

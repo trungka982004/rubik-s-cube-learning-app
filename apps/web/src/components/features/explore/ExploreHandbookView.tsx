@@ -1,5 +1,7 @@
 'use client';
 
+import type { CubeFaceSnapshot } from '@/components/cube/CubeEngine';
+import { CubeNet2D } from '@/components/cube/CubeNet2D';
 import type { RubiksCube3DHandle } from '@/components/cube/RubiksCube3DInner';
 import { KeycapBadge } from '@/components/cubilingo/KeycapBadge';
 import { TactileButton } from '@/components/cubilingo/TactileButton';
@@ -9,7 +11,7 @@ import { audioService } from '@/lib/audio';
 import { cn } from '@/lib/utils';
 import { useUIStore } from '@/stores/useUIStore';
 import type { CubeFace } from '@cubilingo/shared';
-import { ArrowRight, Compass, Layers, Play, RefreshCw, RotateCcw } from 'lucide-react';
+import { ArrowRight, Compass, Grid2x2, Layers, Play, RefreshCw, RotateCcw } from 'lucide-react';
 import Link from 'next/link';
 import { useRef, useState } from 'react';
 
@@ -161,6 +163,8 @@ export function ExploreHandbookView() {
   const cubeRef = useRef<RubiksCube3DHandle | null>(null);
   const [activeFace, setActiveFace] = useState<FaceDef>(FACES[0] as FaceDef);
   const [playingTrigger, setPlayingTrigger] = useState<string | null>(null);
+  const [faceSnapshot, setFaceSnapshot] = useState<CubeFaceSnapshot | null>(null);
+  const [show2DNet, setShow2DNet] = useState(false);
 
   const handleFaceSelect = (face: FaceDef) => {
     audioService.playSound('click');
@@ -305,21 +309,37 @@ export function ExploreHandbookView() {
                     <RotateCcw className="size-3.5" />
                     Reset
                   </TactileButton>
+                  <TactileButton
+                    size="sm"
+                    variant={show2DNet ? 'gold' : 'neutral'}
+                    onClick={() => setShow2DNet((prev) => !prev)}
+                  >
+                    <Grid2x2 className="size-3.5" />
+                    2D Net
+                  </TactileButton>
                 </div>
               </div>
 
-              <div className="flex flex-col items-center justify-center md:col-span-5">
+              <div className="flex flex-col items-center justify-center gap-2 md:col-span-5">
                 <ClientCube3D
                   ref={cubeRef}
                   size={210}
                   bareMode
                   interactive
+                  enableLayerDrag
                   situation="solved"
                   highlightFace={activeFace.code}
                   skin={activeSkin}
+                  onStateChange={setFaceSnapshot}
                 />
+                <p className="text-center text-[11px] font-bold text-duo-text-muted">
+                  Kéo mặt để xoay tầng • Kéo nền để xoay góc
+                </p>
+                {show2DNet && faceSnapshot && (
+                  <CubeNet2D faces={faceSnapshot} highlightFace={activeFace.code} compact />
+                )}
                 {playingTrigger && (
-                  <span className="mt-2 rounded-full bg-duo-green/15 px-3 py-0.5 text-[11px] font-extrabold text-duo-green">
+                  <span className="rounded-full bg-duo-green/15 px-3 py-0.5 text-[11px] font-extrabold text-duo-green">
                     Đang mô phỏng: {playingTrigger}
                   </span>
                 )}
