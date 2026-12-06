@@ -14,6 +14,7 @@ import {
   Home,
   type LucideIcon,
   Settings,
+  ShieldCheck,
   Star,
   Timer,
   Trophy,
@@ -119,6 +120,22 @@ export function Sidebar() {
               </Link>
             );
           })}
+
+          {user?.role === 'ADMIN' && (
+            <Link
+              href="/admin"
+              onClick={() => audioService.playSound('click')}
+              className={cn(
+                'mt-1 flex cursor-pointer items-center gap-3.5 rounded-2xl border-2 px-3.5 py-2.5 font-display text-xs font-extrabold tracking-wider transition-all focus-visible:outline-2 focus-visible:outline-duo-gold',
+                isActive('/admin')
+                  ? 'border-duo-gold/60 bg-duo-gold/15 text-duo-gold shadow-[0_3px_0_#d99b00]'
+                  : 'border-duo-gold/25 bg-duo-gold/5 text-duo-gold/90 hover:border-duo-gold/50 hover:bg-duo-gold/12 hover:text-duo-gold'
+              )}
+            >
+              <ShieldCheck className="size-5 shrink-0 text-duo-gold" />
+              <span>QUẢN TRỊ</span>
+            </Link>
+          )}
         </nav>
       </div>
 
