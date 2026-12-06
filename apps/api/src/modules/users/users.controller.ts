@@ -1,7 +1,9 @@
 import { Body, Controller, Get, Patch, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser, type RequestUser } from '../../common/decorators/current-user.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../../common/guards/roles.guard';
 import {
   AddFriendBodyDto,
   OnboardingBodyDto,
@@ -30,6 +32,8 @@ export class UsersController {
   }
 
   @Patch('me/onboarding')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('USER')
   @ApiOperation({ summary: 'Save onboarding answers and mark onboarding completed' })
   completeOnboarding(@CurrentUser() user: RequestUser, @Body() dto: OnboardingBodyDto) {
     return this.usersService.completeOnboarding(user.id, dto);

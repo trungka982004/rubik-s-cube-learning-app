@@ -35,6 +35,7 @@ import {
   AdminUnitPatchBodyDto,
   AdminUpdateUserRoleBodyDto,
   AdminUpdateUserStatusBodyDto,
+  AdminUserActivityQueryDto,
   AdminUsersQueryDto,
 } from './admin.dto';
 import { AdminService } from './admin.service';
@@ -61,6 +62,20 @@ export class AdminController {
   @ApiOperation({ summary: 'List users with search, role, pro, and ban filters' })
   listUsers(@Query() query: AdminUsersQueryDto) {
     return this.adminService.listUsers(query);
+  }
+
+  @Get('users/:id/activity')
+  @ApiOperation({
+    summary: 'Get per-user activity, solve analytics, learning progress, and XP ledger',
+  })
+  getUserActivity(@Param('id') targetUserId: string, @Query() query: AdminUserActivityQueryDto) {
+    return this.adminService.getUserActivity(targetUserId, query);
+  }
+
+  @Delete('users/:id/solves/:solveId')
+  @ApiOperation({ summary: 'Delete a specific solve belonging to a user' })
+  deleteUserSolve(@Param('id') targetUserId: string, @Param('solveId') solveId: string) {
+    return this.adminService.deleteUserSolve(targetUserId, solveId);
   }
 
   @Patch('users/:id/role')

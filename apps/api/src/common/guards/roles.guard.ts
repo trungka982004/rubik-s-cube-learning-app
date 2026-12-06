@@ -27,6 +27,9 @@ export class RolesGuard implements CanActivate {
     const userRole = request.user?.role;
 
     if (!userRole || !requiredRoles.includes(userRole)) {
+      if (userRole === 'ADMIN' && requiredRoles.includes('USER')) {
+        throw new ForbiddenException('Admin accounts cannot perform learner actions');
+      }
       throw new ForbiddenException('Admin access required');
     }
 

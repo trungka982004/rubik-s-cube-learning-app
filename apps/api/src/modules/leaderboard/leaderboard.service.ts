@@ -40,22 +40,33 @@ export class LeaderboardService {
     const weekEndsAt = new Date(weekStart.getTime() + 7 * 86_400_000);
     const secondsRemaining = Math.max(0, Math.floor((weekEndsAt.getTime() - now.getTime()) / 1000));
 
-    const myEntry = await this.prisma.leagueWeekEntry.upsert({
-      where: { weekStart_userId: { weekStart, userId } },
-      update: {},
-      create: {
-        weekStart,
-        leagueTier: user.leagueTier,
-        cohortId: buildCohortId(weekStart, user.leagueTier),
-        userId,
-        weeklyXp: 0,
-      },
-    });
+    const isEligibleLearner = user.role === 'USER' && !user.isBanned;
+    const defaultCohortId = buildCohortId(weekStart, user.leagueTier);
+    const myEntry = isEligibleLearner
+      ? await this.prisma.leagueWeekEntry.upsert({
+          where: { weekStart_userId: { weekStart, userId } },
+          update: {},
+          create: {
+            weekStart,
+            leagueTier: user.leagueTier,
+            cohortId: defaultCohortId,
+            userId,
+            weeklyXp: 0,
+          },
+        })
+      : {
+          leagueTier: user.leagueTier,
+          cohortId: defaultCohortId,
+        };
 
     const entries = await this.prisma.leagueWeekEntry.findMany({
       where: {
         weekStart,
         cohortId: myEntry.cohortId,
+        user: {
+          role: 'USER',
+          isBanned: false,
+        },
       },
       include: {
         user: {
@@ -117,8 +128,11 @@ export class LeaderboardService {
   }
 
   async getGlobalLeaderboard(query: GlobalLeaderboardQueryDto, currentUserId?: string) {
+    const learnerWhere = { role: 'USER' as const, isBanned: false };
+
     const [users, totalUsers] = await Promise.all([
       this.prisma.user.findMany({
+        where: learnerWhere,
         select: {
           id: true,
           username: true,
@@ -132,7 +146,7 @@ export class LeaderboardService {
         skip: query.offset,
         take: query.limit,
       }),
-      this.prisma.user.count(),
+      this.prisma.user.count({ where: learnerWhere }),
     ]);
 
     return {
@@ -159,24 +173,26 @@ export class LeaderboardService {
       throw new NotFoundException('User not found');
     }
 
+    const learnerWhere = { role: 'USER' as const, isBanned: false };
     const weekStart = getWeekStartUtc();
     const [usersAboveGlobal, totalUsers, weeklyEntry] = await Promise.all([
       this.prisma.user.count({
-        where: { totalXp: { gt: user.totalXp } },
+        where: { ...learnerWhere, totalXp: { gt: user.totalXp } },
       }),
-      this.prisma.user.count(),
+      this.prisma.user.count({ where: learnerWhere }),
       this.prisma.leagueWeekEntry.findUnique({
         where: { weekStart_userId: { weekStart, userId } },
       }),
     ]);
 
     let weeklyRank: number | null = null;
-    if (weeklyEntry) {
+    if (weeklyEntry && user.role === 'USER' && !user.isBanned) {
       const aboveWeekly = await this.prisma.leagueWeekEntry.count({
         where: {
           weekStart,
           cohortId: weeklyEntry.cohortId,
           weeklyXp: { gt: weeklyEntry.weeklyXp },
+          user: learnerWhere,
         },
       });
       weeklyRank = aboveWeekly + 1;
@@ -218,7 +234,10 @@ export class LeaderboardService {
       const prevWeekStart = new Date(currentWeekStart.getTime() - 7 * 86_400_000);
 
       const prevEntries = await this.prisma.leagueWeekEntry.findMany({
-        where: { weekStart: prevWeekStart },
+        where: {
+          weekStart: prevWeekStart,
+          user: { role: 'USER', isBanned: false },
+        },
         orderBy: [{ cohortId: 'asc' }, { weeklyXp: 'desc' }],
       });
 

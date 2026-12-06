@@ -49,4 +49,20 @@ describe('RolesGuard', () => {
 
     expect(() => guard.canActivate(ctx)).toThrow(ForbiddenException);
   });
+
+  it('allows USER to access USER-only learner route', () => {
+    jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(['USER']);
+    const ctx = createMockContext({ id: 'user-1', role: 'USER' });
+
+    expect(guard.canActivate(ctx)).toBe(true);
+  });
+
+  it('blocks ADMIN on USER-only learner route with clear message', () => {
+    jest.spyOn(reflector, 'getAllAndOverride').mockReturnValue(['USER']);
+    const ctx = createMockContext({ id: 'admin-1', role: 'ADMIN' });
+
+    expect(() => guard.canActivate(ctx)).toThrow(
+      new ForbiddenException('Admin accounts cannot perform learner actions')
+    );
+  });
 });

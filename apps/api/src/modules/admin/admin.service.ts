@@ -19,11 +19,20 @@ import {
   type AdminUsersQueryDto,
   type AlgorithmCategory,
   MAX_HEARTS,
+  type WCACubeType,
+  WCA_CUBE_TYPES,
+  calculateSessionStats,
   getLevelFromXP,
 } from '@cubilingo/shared';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Algorithm, DailyQuest, Prisma, User } from '@prisma/client';
-import { DIFFICULTY_TO_PRISMA, PRISMA_TO_DIFFICULTY } from '../../common/mappers/enum.mappers';
+import {
+  CUBE_TYPE_TO_PRISMA,
+  DIFFICULTY_TO_PRISMA,
+  PRISMA_TO_CUBE_TYPE,
+  PRISMA_TO_DIFFICULTY,
+  PRISMA_TO_PENALTY,
+} from '../../common/mappers/enum.mappers';
 import { PrismaService } from '../../prisma/prisma.service';
 import { LeaderboardService } from '../leaderboard/leaderboard.service';
 
@@ -104,6 +113,7 @@ export class AdminService {
 
     const [
       totalUsers,
+      adminUsers,
       proUsers,
       activeUsers7d,
       totalLessonsCompleted,
@@ -113,12 +123,13 @@ export class AdminService {
       recentSignups,
       recentSolves,
     ] = await Promise.all([
-      this.prisma.user.count(),
-      this.prisma.user.count({ where: { isPro: true } }),
-      this.prisma.user.count({ where: { lastActiveDate: { gte: activeSince } } }),
+      this.prisma.user.count({ where: { role: 'USER' } }),
+      this.prisma.user.count({ where: { role: 'ADMIN' } }),
+      this.prisma.user.count({ where: { role: 'USER', isPro: true } }),
+      this.prisma.user.count({ where: { role: 'USER', lastActiveDate: { gte: activeSince } } }),
       this.prisma.userLessonProgress.count({ where: { completed: true } }),
       this.prisma.timerSolve.count(),
-      this.prisma.user.aggregate({ _sum: { totalXp: true } }),
+      this.prisma.user.aggregate({ where: { role: 'USER' }, _sum: { totalXp: true } }),
       this.prisma.curriculumSection.findMany({
         select: {
           sectionNum: true,
@@ -141,7 +152,7 @@ export class AdminService {
         orderBy: { sectionNum: 'asc' },
       }),
       this.prisma.user.findMany({
-        where: { createdAt: { gte: sevenDaysStart } },
+        where: { role: 'USER', createdAt: { gte: sevenDaysStart } },
         select: { createdAt: true },
       }),
       this.prisma.timerSolve.findMany({
@@ -191,6 +202,7 @@ export class AdminService {
 
     return {
       totalUsers,
+      adminUsers,
       proUsers,
       activeUsers7d,
       totalLessonsCompleted,
@@ -235,6 +247,266 @@ export class AdminService {
       limit: query.limit,
       offset: query.offset,
     };
+  }
+
+  async getUserActivity(
+    targetUserId: string,
+    query: { cubeType: WCACubeType; range: '7d' | '30d' | 'all' },
+    now: Date = new Date()
+  ) {
+    const user = await this.prisma.user.findUnique({ where: { id: targetUserId } });
+    if (!user) {
+      throw new NotFoundException(`User "${targetUserId}" not found`);
+    }
+
+    const prismaCubeType = CUBE_TYPE_TO_PRISMA[query.cubeType];
+    const since =
+      query.range === '7d'
+        ? new Date(now.getTime() - 7 * DAY_MS)
+        : query.range === '30d'
+          ? new Date(now.getTime() - 30 * DAY_MS)
+          : null;
+
+    const [
+      filteredSolves,
+      cubeGroups,
+      completedLessonsCount,
+      totalLessonsCount,
+      masteredAlgorithmsCount,
+      totalAlgorithmsCount,
+      sections,
+      recentLessonRows,
+      recentXpRows,
+    ] = await Promise.all([
+      this.prisma.timerSolve.findMany({
+        where: {
+          userId: targetUserId,
+          cubeType: prismaCubeType,
+          ...(since ? { solvedAt: { gte: since } } : {}),
+        },
+        orderBy: [{ solvedAt: 'desc' }, { id: 'desc' }],
+      }),
+      this.prisma.timerSolve.groupBy({
+        by: ['cubeType'],
+        where: { userId: targetUserId },
+        _count: { _all: true },
+        _min: { effectiveTimeMs: true },
+      }),
+      this.prisma.userLessonProgress.count({
+        where: { userId: targetUserId, completed: true },
+      }),
+      this.prisma.curriculumLesson.count(),
+      this.prisma.userAlgorithmProgress.count({
+        where: { userId: targetUserId, isMastered: true },
+      }),
+      this.prisma.algorithm.count(),
+      this.prisma.curriculumSection.findMany({
+        select: {
+          sectionNum: true,
+          phaseCode: true,
+          title: true,
+          units: {
+            select: {
+              lessons: {
+                select: {
+                  _count: {
+                    select: {
+                      progress: { where: { userId: targetUserId, completed: true } },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        orderBy: { sectionNum: 'asc' },
+      }),
+      this.prisma.userLessonProgress.findMany({
+        where: { userId: targetUserId },
+        include: {
+          lesson: {
+            select: {
+              title: true,
+              sectionNum: true,
+              unitNum: true,
+            },
+          },
+        },
+        orderBy: [{ completedAt: 'desc' }, { updatedAt: 'desc' }],
+        take: 15,
+      }),
+      this.prisma.xpTransaction.findMany({
+        where: { userId: targetUserId },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      }),
+    ]);
+
+    const sessionStats = calculateSessionStats(
+      filteredSolves.map((s) => ({
+        timeMs: s.rawTimeMs,
+        penalty: PRISMA_TO_PENALTY[s.penalty],
+      }))
+    );
+
+    const solveSummary = {
+      totalSolves: sessionStats.count,
+      validSolves: sessionStats.validCount,
+      dnfCount: sessionStats.dnfCount,
+      pbMs: sessionStats.bestMs,
+      meanMs: sessionStats.meanMs,
+      ao5Ms: sessionStats.ao5Ms,
+      ao12Ms: sessionStats.ao12Ms,
+    };
+
+    const cubeGroupMap = new Map(
+      cubeGroups.map((row) => [
+        PRISMA_TO_CUBE_TYPE[row.cubeType],
+        { count: row._count._all, pbMs: row._min.effectiveTimeMs ?? null },
+      ])
+    );
+
+    const cubeBreakdown = WCA_CUBE_TYPES.map((cubeType) => {
+      const entry = cubeGroupMap.get(cubeType);
+      return {
+        cubeType,
+        count: entry?.count ?? 0,
+        pbMs: entry?.pbMs ?? null,
+      };
+    });
+
+    const validSolvesNewestFirst = filteredSolves.filter(
+      (s): s is typeof s & { effectiveTimeMs: number } => s.effectiveTimeMs !== null
+    );
+
+    const solveTrend = validSolvesNewestFirst
+      .slice(0, 30)
+      .reverse()
+      .map((solve, idx) => ({
+        index: idx + 1,
+        timeSec: Math.round((solve.effectiveTimeMs / 1000) * 100) / 100,
+        timeMs: solve.effectiveTimeMs,
+        solvedAt: solve.solvedAt.toISOString(),
+        isPb: solve.isPb,
+      }));
+
+    const distributionDefs = [
+      { bucket: '<10s', min: 0, max: 10_000 },
+      { bucket: '10-15s', min: 10_000, max: 15_000 },
+      { bucket: '15-20s', min: 15_000, max: 20_000 },
+      { bucket: '20-30s', min: 20_000, max: 30_000 },
+      { bucket: '30-60s', min: 30_000, max: 60_000 },
+      { bucket: '60s+', min: 60_000, max: Number.POSITIVE_INFINITY },
+    ];
+
+    const solveDistribution = distributionDefs.map((def) => ({
+      bucket: def.bucket,
+      count: validSolvesNewestFirst.filter(
+        (s) => s.effectiveTimeMs >= def.min && s.effectiveTimeMs < def.max
+      ).length,
+    }));
+
+    const recentSolves = filteredSolves.slice(0, 30).map((solve) => ({
+      id: solve.id,
+      cubeType: PRISMA_TO_CUBE_TYPE[solve.cubeType],
+      rawTimeMs: solve.rawTimeMs,
+      effectiveTimeMs: solve.effectiveTimeMs,
+      penalty: PRISMA_TO_PENALTY[solve.penalty],
+      scramble: solve.scramble,
+      isPb: solve.isPb,
+      solvedAt: solve.solvedAt.toISOString(),
+    }));
+
+    const sectionProgress = sections.map((section) => {
+      let total = 0;
+      let completed = 0;
+      for (const unit of section.units) {
+        for (const lesson of unit.lessons) {
+          total += 1;
+          if (lesson._count.progress > 0) {
+            completed += 1;
+          }
+        }
+      }
+      return {
+        sectionNum: section.sectionNum,
+        phaseCode: section.phaseCode,
+        title: section.title,
+        completed,
+        total,
+      };
+    });
+
+    const recentLessons = recentLessonRows.map((row) => ({
+      lessonId: row.lessonId,
+      title: row.lesson.title,
+      sectionNum: row.lesson.sectionNum,
+      unitNum: row.lesson.unitNum,
+      completed: row.completed,
+      bestScore: row.bestScore,
+      attempts: row.attempts,
+      completedAt: row.completedAt?.toISOString() ?? null,
+    }));
+
+    const recentXpTransactions = recentXpRows.map((tx) => ({
+      id: tx.id,
+      amount: tx.amount,
+      source: tx.source,
+      referenceId: tx.referenceId,
+      createdAt: tx.createdAt.toISOString(),
+    }));
+
+    return {
+      user: {
+        id: user.id,
+        email: user.email,
+        username: user.username,
+        displayName: user.displayName,
+        role: user.role,
+        isPro: user.isPro,
+        isBanned: user.isBanned,
+        bannedAt: user.bannedAt?.toISOString() ?? null,
+        level: user.level,
+        totalXp: user.totalXp,
+        gems: user.gems,
+        hearts: user.hearts,
+        currentStreak: user.currentStreak,
+        longestStreak: user.longestStreak,
+        leagueTier: user.leagueTier,
+        createdAt: user.createdAt.toISOString(),
+        lastActiveDate: user.lastActiveDate?.toISOString() ?? null,
+      },
+      filter: {
+        cubeType: query.cubeType,
+        range: query.range,
+      },
+      solveSummary,
+      cubeBreakdown,
+      solveTrend,
+      solveDistribution,
+      recentSolves,
+      learningSummary: {
+        completedLessonsCount,
+        totalLessonsCount,
+        masteredAlgorithmsCount,
+        totalAlgorithmsCount,
+      },
+      sectionProgress,
+      recentLessons,
+      recentXpTransactions,
+    };
+  }
+
+  async deleteUserSolve(targetUserId: string, solveId: string) {
+    const deleted = await this.prisma.timerSolve.deleteMany({
+      where: { id: solveId, userId: targetUserId },
+    });
+
+    if (deleted.count === 0) {
+      throw new NotFoundException(`Solve "${solveId}" not found for user "${targetUserId}"`);
+    }
+
+    return { deleted: true, solveId };
   }
 
   async updateUserRole(adminUserId: string, targetUserId: string, dto: AdminUpdateUserRoleDto) {
