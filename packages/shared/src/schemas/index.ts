@@ -1,3 +1,4 @@
+export * from './admin.schema';
 export * from './algorithm.schema';
 export * from './auth.schema';
 export * from './lesson.schema';

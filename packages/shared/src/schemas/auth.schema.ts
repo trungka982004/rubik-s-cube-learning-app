@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+export const userRoleSchema = z.enum(['USER', 'ADMIN']);
+
 export const usernameSchema = z
   .string()
   .trim()
@@ -30,6 +32,8 @@ export const authUserSchema = z.object({
   id: z.string().min(1),
   username: z.string(),
   email: z.string().email(),
+  role: userRoleSchema,
+  isBanned: z.boolean().optional(),
   level: z.number().int().min(1),
   totalXP: z.number().int().min(0),
   gems: z.number().int().min(0),
@@ -48,6 +52,7 @@ export const authResponseSchema = z.object({
   accessToken: z.string().optional(),
 });
 
+export type UserRole = z.infer<typeof userRoleSchema>;
 export type RegisterDto = z.infer<typeof registerSchema>;
 export type LoginDto = z.infer<typeof loginSchema>;
 export type AuthUser = z.infer<typeof authUserSchema>;
