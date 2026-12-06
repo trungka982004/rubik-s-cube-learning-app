@@ -12,6 +12,8 @@ export function toAuthUser(user: User, now: Date = new Date()): AuthUser {
     id: user.id,
     username: user.username,
     email: user.email,
+    role: user.role,
+    isBanned: user.isBanned,
     level: user.level,
     totalXP: user.totalXp,
     gems: user.gems,

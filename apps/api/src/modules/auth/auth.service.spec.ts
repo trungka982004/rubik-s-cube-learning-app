@@ -1,4 +1,4 @@
-import { ConflictException, UnauthorizedException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import * as argon2 from 'argon2';
@@ -34,6 +34,9 @@ describe('AuthService', () => {
     bio: null,
     avatarUrl: null,
     wcaId: null,
+    role: 'USER' as const,
+    isBanned: false,
+    bannedAt: null,
     isPro: false,
     level: 1,
     totalXp: 0,
@@ -222,5 +225,47 @@ describe('AuthService', () => {
     ).rejects.toThrow(UnauthorizedException);
 
     expect(prisma.user.update).not.toHaveBeenCalled();
+  });
+
+  it('rejects banned user on login with ForbiddenException', async () => {
+    const hash = await argon2.hash('Password123!');
+    prisma.user.findUnique.mockResolvedValue({
+      ...baseUser,
+      passwordHash: hash,
+      isBanned: true,
+      bannedAt: new Date('2026-12-01T00:00:00.000Z'),
+    });
+
+    await expect(
+      service.login({
+        email: 'cuber@example.com',
+        password: 'Password123!',
+      })
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('rejects banned user on refresh with ForbiddenException and revokes token family', async () => {
+    const familyId = 'family-banned';
+    const refreshToken = await jwtService.signAsync(
+      { sub: baseUser.id, familyId, jti: 'jti-banned' },
+      { secret: 'test-refresh-secret-key-at-least-32-chars', expiresIn: '30d' }
+    );
+
+    prisma.refreshToken.findUnique.mockResolvedValue({
+      id: 'rt-banned',
+      userId: baseUser.id,
+      tokenHash: service.hashToken(refreshToken),
+      familyId,
+      expiresAt: new Date(Date.now() + 86_400_000),
+      revokedAt: null,
+      user: { ...baseUser, isBanned: true, bannedAt: new Date() },
+    });
+    prisma.refreshToken.updateMany.mockResolvedValue({ count: 1 });
+
+    await expect(service.refresh(refreshToken)).rejects.toThrow(ForbiddenException);
+    expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
+      where: { familyId, revokedAt: null },
+      data: { revokedAt: expect.any(Date) },
+    });
   });
 });

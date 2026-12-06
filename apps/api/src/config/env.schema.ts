@@ -21,6 +21,7 @@ export const envSchema = z.object({
     .default(false),
   THROTTLE_TTL_MS: z.coerce.number().int().min(1000).default(60_000),
   THROTTLE_LIMIT: z.coerce.number().int().min(1).default(120),
+  ADMIN_EMAILS: z.string().default(''),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

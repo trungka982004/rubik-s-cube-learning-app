@@ -7,6 +7,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { ZodValidationPipe } from 'nestjs-zod';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { type AppEnv, validateEnv } from './config/env.schema';
+import { AdminModule } from './modules/admin/admin.module';
 import { AlgorithmsModule } from './modules/algorithms/algorithms.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { CurriculumModule } from './modules/curriculum/curriculum.module';
@@ -45,6 +46,7 @@ import { PrismaModule } from './prisma/prisma.module';
     AlgorithmsModule,
     GamificationModule,
     LeaderboardModule,
+    AdminModule,
   ],
   providers: [
     {

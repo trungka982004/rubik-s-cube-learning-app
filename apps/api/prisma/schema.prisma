@@ -9,6 +9,11 @@ datasource db {
 
 // ─── Enums ───────────────────────────────────────────────────────────
 
+enum UserRole {
+  USER
+  ADMIN
+}
+
 enum CfopPhase {
   CROSS
   F2L
@@ -86,6 +91,7 @@ enum XpSource {
   ALGO_DRILL
   ACHIEVEMENT
   DAILY_QUEST
+  ADMIN_GRANT
 }
 
 enum FriendshipStatus {
@@ -104,8 +110,11 @@ model User {
   displayName  String?
   bio          String?
   avatarUrl    String?
-  wcaId        String? @unique
-  isPro        Boolean @default(false)
+  wcaId        String?   @unique
+  role         UserRole  @default(USER)
+  isBanned     Boolean   @default(false)
+  bannedAt     DateTime?
+  isPro        Boolean   @default(false)
 
   // Gamification state (server-authoritative)
   level           Int             @default(1)
@@ -152,6 +161,8 @@ model User {
 
   @@index([totalXp(sort: Desc)])
   @@index([leagueTier])
+  @@index([role])
+  @@index([isBanned])
 }
 
 model RefreshToken {

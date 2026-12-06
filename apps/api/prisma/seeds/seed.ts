@@ -23,6 +23,22 @@ async function main() {
   const shopItems = await seedShopItems(prisma);
   console.log(`[seed] Shop items: ${shopItems} items`);
 
+  const adminEmails = (process.env.ADMIN_EMAILS ?? '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter((e) => e.length > 0);
+
+  if (adminEmails.length > 0) {
+    const promoted = await prisma.user.updateMany({
+      where: {
+        email: { in: adminEmails },
+        role: { not: 'ADMIN' },
+      },
+      data: { role: 'ADMIN' },
+    });
+    console.log(`[seed] Admin bootstrap: promoted ${promoted.count} user(s) from ADMIN_EMAILS`);
+  }
+
   console.log('[seed] Completed successfully.');
 }
 

@@ -18,7 +18,8 @@
     "prisma:migrate:dev": "prisma migrate dev",
     "prisma:migrate:deploy": "prisma migrate deploy",
     "db:seed": "tsx prisma/seeds/seed.ts",
-    "db:migrate-legacy": "node --experimental-sqlite --import tsx prisma/scripts/migrate-legacy-sqlite.ts"
+    "db:migrate-legacy": "node --experimental-sqlite --import tsx prisma/scripts/migrate-legacy-sqlite.ts",
+    "admin:promote": "tsx prisma/scripts/promote-admin.ts"
   },
   "dependencies": {
     "@cubilingo/shared": "workspace:*",

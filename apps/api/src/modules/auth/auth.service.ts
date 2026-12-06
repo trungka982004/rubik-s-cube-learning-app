@@ -7,6 +7,7 @@ import {
 } from '@cubilingo/shared';
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
   UnauthorizedException,
@@ -84,6 +85,9 @@ export class AuthService {
       if (!validLegacy) {
         throw new UnauthorizedException('Invalid email or password');
       }
+      if (user.isBanned) {
+        throw new ForbiddenException('Account is suspended');
+      }
       // Transparently upgrade legacy bcrypt hash to Argon2 on successful login
       const upgradedHash = await argon2.hash(dto.password);
       currentUser = await this.prisma.user.update({
@@ -94,6 +98,9 @@ export class AuthService {
       const valid = await argon2.verify(user.passwordHash, dto.password);
       if (!valid) {
         throw new UnauthorizedException('Invalid email or password');
+      }
+      if (user.isBanned) {
+        throw new ForbiddenException('Account is suspended');
       }
     }
 
@@ -145,6 +152,11 @@ export class AuthService {
         data: { revokedAt: new Date() },
       });
       throw new UnauthorizedException('Refresh token expired');
+    }
+
+    if (stored.user.isBanned) {
+      await this.revokeFamily(stored.familyId);
+      throw new ForbiddenException('Account is suspended');
     }
 
     const newRefresh = await this.signRefreshToken(stored.user.id, stored.familyId);
@@ -244,6 +256,7 @@ export class AuthService {
       sub: user.id,
       email: user.email,
       username: user.username,
+      role: user.role,
     };
     return this.jwtService.signAsync(payload, {
       secret: this.configService.get('JWT_ACCESS_SECRET', { infer: true }),
