@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 
 const AUTH_ROUTES = ['/login', '/register'];
-const PROTECTED_PREFIXES = ['/onboarding', '/settings', '/profile', '/achievements'];
+const PROTECTED_PREFIXES = ['/onboarding', '/settings', '/profile', '/achievements', '/admin'];
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -40,5 +40,6 @@ export const config = {
     '/settings/:path*',
     '/profile/:path*',
     '/achievements/:path*',
+    '/admin/:path*',
   ],
 };

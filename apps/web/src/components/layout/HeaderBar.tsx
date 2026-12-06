@@ -5,7 +5,7 @@ import { TactileButton } from '@/components/cubilingo/TactileButton';
 import { useAuth } from '@/hooks/useAuth';
 import { audioService } from '@/lib/audio';
 import { useUIStore } from '@/stores/useUIStore';
-import { Box, Flame, Gem, Heart, LogIn, Volume2, VolumeX } from 'lucide-react';
+import { Box, Flame, Gem, Heart, LogIn, ShieldCheck, Volume2, VolumeX } from 'lucide-react';
 import Link from 'next/link';
 
 export function HeaderBar() {
@@ -82,6 +82,18 @@ export function HeaderBar() {
             href="/learn"
             label="Tim luyện tập"
           />
+
+          {isAuthenticated && user?.role === 'ADMIN' && (
+            <Link
+              href="/admin"
+              onClick={() => audioService.playSound('click')}
+              aria-label="Mở bảng điều khiển Quản trị"
+              className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border-2 border-duo-gold/50 bg-duo-gold/15 px-2.5 font-display text-[11px] font-black tracking-wider text-duo-gold shadow-[0_3px_0_#a37300] transition-all hover:bg-duo-gold/25 focus-visible:outline-2 focus-visible:outline-duo-gold"
+            >
+              <ShieldCheck className="size-4 shrink-0" />
+              <span>ADMIN</span>
+            </Link>
+          )}
 
           {isAuthenticated && user ? (
             <Link
