@@ -4,6 +4,7 @@ import { AdminService } from './admin.service';
 describe('AdminService', () => {
   let service: AdminService;
   let leaderboardService: { rolloverWeeklyLeagues: jest.Mock };
+  let mailService: { sendDeletionRequestEmail: jest.Mock };
   let prisma: {
     user: {
       count: jest.Mock;
@@ -46,6 +47,12 @@ describe('AdminService', () => {
       create: jest.Mock;
       update: jest.Mock;
       findMany: jest.Mock;
+    };
+    deletionRequest: {
+      findMany: jest.Mock;
+      findUnique: jest.Mock;
+      create: jest.Mock;
+      update: jest.Mock;
     };
     $transaction: jest.Mock;
   };
@@ -132,6 +139,12 @@ describe('AdminService', () => {
         update: jest.fn(),
         findMany: jest.fn(),
       },
+      deletionRequest: {
+        findMany: jest.fn(),
+        findUnique: jest.fn(),
+        create: jest.fn(),
+        update: jest.fn(),
+      },
       $transaction: jest.fn((cb: (tx: typeof prisma) => unknown) => cb(prisma)),
     };
 
@@ -139,7 +152,15 @@ describe('AdminService', () => {
       rolloverWeeklyLeagues: jest.fn(),
     };
 
-    service = new AdminService(prisma as never, leaderboardService as never);
+    mailService = {
+      sendDeletionRequestEmail: jest.fn().mockResolvedValue({
+        status: 'SENT',
+        recipient: 'ops@example.com',
+        error: null,
+      }),
+    };
+
+    service = new AdminService(prisma as never, leaderboardService as never, mailService as never);
   });
 
   describe('getAnalyticsOverview', () => {

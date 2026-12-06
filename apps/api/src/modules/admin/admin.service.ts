@@ -3,11 +3,13 @@ import {
   type AdminAchievementPatchInput,
   type AdminAlgorithmInput,
   type AdminAlgorithmPatchInput,
+  type AdminCreateDeletionRequestDto,
   type AdminDailyQuestInput,
   type AdminDailyQuestPatchInput,
   type AdminGrantUserResourcesDto,
   type AdminLessonInput,
   type AdminLessonPatchInput,
+  type AdminResolveDeletionRequestDto,
   type AdminSectionInput,
   type AdminSectionPatchInput,
   type AdminShopItemInput,
@@ -18,6 +20,7 @@ import {
   type AdminUpdateUserStatusDto,
   type AdminUsersQueryDto,
   type AlgorithmCategory,
+  type DeletionRequestStatus,
   MAX_HEARTS,
   type WCACubeType,
   WCA_CUBE_TYPES,
@@ -35,6 +38,7 @@ import {
 } from '../../common/mappers/enum.mappers';
 import { PrismaService } from '../../prisma/prisma.service';
 import { LeaderboardService } from '../leaderboard/leaderboard.service';
+import { MailService } from './mail.service';
 
 const DAY_MS = 86_400_000;
 
@@ -101,7 +105,8 @@ function toAdminDailyQuest(quest: DailyQuest) {
 export class AdminService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly leaderboardService: LeaderboardService
+    private readonly leaderboardService: LeaderboardService,
+    private readonly mailService: MailService
   ) {}
 
   // ─── Analytics Overview ────────────────────────────────────────────
@@ -949,5 +954,120 @@ export class AdminService {
 
   async rolloverWeeklyLeagues() {
     return this.leaderboardService.rolloverWeeklyLeagues();
+  }
+
+  // ─── Deletion Requests (Audit Queue + Google Gmail Notification) ──
+
+  async listDeletionRequests(status?: DeletionRequestStatus) {
+    const items = await this.prisma.deletionRequest.findMany({
+      ...(status ? { where: { status } } : {}),
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    return {
+      items: items.map((item) => ({
+        ...item,
+        resolvedAt: item.resolvedAt?.toISOString() ?? null,
+        createdAt: item.createdAt.toISOString(),
+      })),
+    };
+  }
+
+  async createDeletionRequest(
+    adminUserId: string,
+    adminEmail: string,
+    targetUserId: string,
+    dto: AdminCreateDeletionRequestDto
+  ) {
+    if (adminUserId === targetUserId) {
+      throw new BadRequestException('Không thể tạo yêu cầu xóa tài khoản của chính bạn');
+    }
+
+    const target = await this.prisma.user.findUnique({
+      where: { id: targetUserId },
+      select: { id: true, email: true, username: true },
+    });
+    if (!target) {
+      throw new NotFoundException('User not found');
+    }
+
+    const sqlCommand = `DELETE FROM "User" WHERE id = '${target.id}';`;
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      if (dto.banImmediately) {
+        await tx.user.update({
+          where: { id: target.id },
+          data: { isBanned: true, bannedAt: new Date() },
+        });
+        await tx.refreshToken.updateMany({
+          where: { userId: target.id, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+      }
+
+      return tx.deletionRequest.create({
+        data: {
+          targetUserId: target.id,
+          targetEmail: target.email,
+          targetUsername: target.username,
+          requestedById: adminUserId,
+          requestedByEmail: adminEmail,
+          reason: dto.reason,
+          sqlCommand,
+        },
+      });
+    });
+
+    const emailResult = await this.mailService.sendDeletionRequestEmail({
+      requestId: created.id,
+      targetUserId: target.id,
+      targetEmail: target.email,
+      targetUsername: target.username,
+      requestedByEmail: adminEmail,
+      reason: dto.reason,
+      sqlCommand,
+      bannedImmediately: dto.banImmediately,
+    });
+
+    const updated = await this.prisma.deletionRequest.update({
+      where: { id: created.id },
+      data: {
+        emailStatus: emailResult.status,
+        emailRecipient: emailResult.recipient,
+        emailError: emailResult.error,
+      },
+    });
+
+    return {
+      request: {
+        ...updated,
+        resolvedAt: updated.resolvedAt?.toISOString() ?? null,
+        createdAt: updated.createdAt.toISOString(),
+      },
+    };
+  }
+
+  async resolveDeletionRequest(id: string, dto: AdminResolveDeletionRequestDto) {
+    const existing = await this.prisma.deletionRequest.findUnique({ where: { id } });
+    if (!existing) {
+      throw new NotFoundException('Deletion request not found');
+    }
+
+    const updated = await this.prisma.deletionRequest.update({
+      where: { id },
+      data: {
+        status: dto.status,
+        resolutionNote: dto.resolutionNote ?? null,
+        resolvedAt: new Date(),
+      },
+    });
+
+    return {
+      request: {
+        ...updated,
+        resolvedAt: updated.resolvedAt?.toISOString() ?? null,
+        createdAt: updated.createdAt.toISOString(),
+      },
+    };
   }
 }

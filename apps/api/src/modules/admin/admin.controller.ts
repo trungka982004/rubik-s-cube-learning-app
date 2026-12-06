@@ -12,7 +12,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { CurrentUser, type RequestUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
@@ -22,11 +22,14 @@ import {
   AdminAlgorithmCreateBodyDto,
   AdminAlgorithmPatchBodyDto,
   AdminAlgorithmsQueryDto,
+  AdminCreateDeletionRequestBodyDto,
   AdminDailyQuestCreateBodyDto,
   AdminDailyQuestPatchBodyDto,
+  AdminDeletionRequestsQueryDto,
   AdminGrantUserResourcesBodyDto,
   AdminLessonCreateBodyDto,
   AdminLessonPatchBodyDto,
+  AdminResolveDeletionRequestBodyDto,
   AdminSectionCreateBodyDto,
   AdminSectionPatchBodyDto,
   AdminShopItemCreateBodyDto,
@@ -298,5 +301,31 @@ export class AdminController {
   @ApiOperation({ summary: 'Manually trigger weekly league rollover' })
   rolloverWeeklyLeagues() {
     return this.adminService.rolloverWeeklyLeagues();
+  }
+
+  // ─── Deletion Requests (Google Gmail Notification Queue) ───────────
+
+  @Get('deletion-requests')
+  @ApiOperation({ summary: 'List user deletion requests and email dispatch status' })
+  listDeletionRequests(@Query() query: AdminDeletionRequestsQueryDto) {
+    return this.adminService.listDeletionRequests(query.status);
+  }
+
+  @Post('users/:id/deletion-request')
+  @ApiOperation({
+    summary: 'Create a DB deletion request and notify operator via Google Gmail SMTP',
+  })
+  createDeletionRequest(
+    @CurrentUser() admin: RequestUser,
+    @Param('id') targetUserId: string,
+    @Body() dto: AdminCreateDeletionRequestBodyDto
+  ) {
+    return this.adminService.createDeletionRequest(admin.id, admin.email, targetUserId, dto);
+  }
+
+  @Patch('deletion-requests/:id')
+  @ApiOperation({ summary: 'Mark a deletion request as COMPLETED or REJECTED' })
+  resolveDeletionRequest(@Param('id') id: string, @Body() dto: AdminResolveDeletionRequestBodyDto) {
+    return this.adminService.resolveDeletionRequest(id, dto);
   }
 }

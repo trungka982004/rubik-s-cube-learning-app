@@ -100,6 +100,12 @@ enum FriendshipStatus {
   BLOCKED
 }
 
+enum DeletionRequestStatus {
+  PENDING
+  COMPLETED
+  REJECTED
+}
+
 // ─── 1. Users & Auth Sessions ────────────────────────────────────────
 
 model User {
@@ -491,4 +497,27 @@ model Friendship {
 
   @@unique([requesterId, addresseeId])
   @@index([addresseeId, status])
+}
+
+// ─── 8. Admin Deletion Requests (Audit Queue + Gmail Notification) ────
+
+model DeletionRequest {
+  id               String                @id @default(uuid())
+  targetUserId     String
+  targetEmail      String
+  targetUsername   String
+  requestedById    String
+  requestedByEmail String
+  reason           String
+  sqlCommand       String
+  status           DeletionRequestStatus @default(PENDING)
+  emailStatus      String                @default("NOT_CONFIGURED")
+  emailRecipient   String?
+  emailError       String?
+  resolutionNote   String?
+  resolvedAt       DateTime?
+  createdAt        DateTime              @default(now())
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([targetUserId])
 }

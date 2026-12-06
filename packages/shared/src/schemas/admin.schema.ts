@@ -221,6 +221,18 @@ export const adminDailyQuestInputSchema = z.object({
 
 export const adminDailyQuestPatchSchema = adminDailyQuestInputSchema.partial();
 
+export const deletionRequestStatusSchema = z.enum(['PENDING', 'COMPLETED', 'REJECTED']);
+
+export const adminCreateDeletionRequestSchema = z.object({
+  reason: z.string().trim().min(5, 'Lý do phải có ít nhất 5 ký tự').max(300),
+  banImmediately: z.boolean().default(true),
+});
+
+export const adminResolveDeletionRequestSchema = z.object({
+  status: z.enum(['COMPLETED', 'REJECTED']),
+  resolutionNote: z.string().trim().max(300).optional(),
+});
+
 // ─── Inferred Types ──────────────────────────────────────────────────
 
 export type LessonNodeType = z.infer<typeof lessonNodeTypeSchema>;
@@ -246,3 +258,6 @@ export type AdminAchievementInput = z.infer<typeof adminAchievementInputSchema>;
 export type AdminAchievementPatchInput = z.infer<typeof adminAchievementPatchSchema>;
 export type AdminDailyQuestInput = z.infer<typeof adminDailyQuestInputSchema>;
 export type AdminDailyQuestPatchInput = z.infer<typeof adminDailyQuestPatchSchema>;
+export type DeletionRequestStatus = z.infer<typeof deletionRequestStatusSchema>;
+export type AdminCreateDeletionRequestDto = z.infer<typeof adminCreateDeletionRequestSchema>;
+export type AdminResolveDeletionRequestDto = z.infer<typeof adminResolveDeletionRequestSchema>;

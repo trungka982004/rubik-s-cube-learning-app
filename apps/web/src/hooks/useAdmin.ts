@@ -7,11 +7,13 @@ import type {
   AdminAchievementPatchInput,
   AdminAlgorithmInput,
   AdminAlgorithmPatchInput,
+  AdminCreateDeletionRequestDto,
   AdminDailyQuestInput,
   AdminDailyQuestPatchInput,
   AdminGrantUserResourcesDto,
   AdminLessonInput,
   AdminLessonPatchInput,
+  AdminResolveDeletionRequestDto,
   AdminSectionInput,
   AdminSectionPatchInput,
   AdminShopItemInput,
@@ -25,6 +27,7 @@ import type {
   AlgorithmDifficulty,
   CFOPPhaseCode,
   CubeSituationKey,
+  DeletionRequestStatus,
   LessonNodeType,
   ShopItemType,
   UnitCoreFormula,
@@ -320,7 +323,26 @@ export const ADMIN_KEYS = {
   shopItems: ['admin', 'shop-items'] as const,
   achievements: ['admin', 'achievements'] as const,
   dailyQuests: ['admin', 'daily-quests'] as const,
+  deletionRequests: ['admin', 'deletion-requests'] as const,
 };
+
+export interface AdminDeletionRequestRecord {
+  id: string;
+  targetUserId: string;
+  targetEmail: string;
+  targetUsername: string;
+  requestedById: string;
+  requestedByEmail: string;
+  reason: string;
+  sqlCommand: string;
+  status: DeletionRequestStatus;
+  emailStatus: 'SENT' | 'FAILED' | 'NOT_CONFIGURED' | string;
+  emailRecipient: string | null;
+  emailError: string | null;
+  resolutionNote: string | null;
+  resolvedAt: string | null;
+  createdAt: string;
+}
 
 function getErrorMessage(err: unknown, fallback: string): string {
   return err instanceof ApiError ? err.message : fallback;
@@ -863,5 +885,65 @@ export function useAdminDeleteDailyQuest() {
       toast.success('Đã xóa nhiệm vụ ngày!');
     },
     onError: (err) => toast.error(getErrorMessage(err, 'Không thể xóa nhiệm vụ ngày.')),
+  });
+}
+
+// ─── Deletion Requests (Google Gmail Notification Queue) ─────────────
+
+export function useAdminDeletionRequests(status?: DeletionRequestStatus) {
+  return useQuery<AdminDeletionRequestRecord[]>({
+    queryKey: [...ADMIN_KEYS.deletionRequests, status ?? 'ALL'],
+    queryFn: async () => {
+      const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+      const res = await api.get<{ items: AdminDeletionRequestRecord[] }>(
+        `/admin/deletion-requests${qs}`
+      );
+      return res.items ?? [];
+    },
+  });
+}
+
+export function useAdminCreateDeletionRequest() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, dto }: { userId: string; dto: AdminCreateDeletionRequestDto }) =>
+      api.post<{ request: AdminDeletionRequestRecord }>(
+        `/admin/users/${encodeURIComponent(userId)}/deletion-request`,
+        dto
+      ),
+    onSuccess: ({ request }) => {
+      void queryClient.invalidateQueries({ queryKey: ADMIN_KEYS.deletionRequests });
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
+      if (request.emailStatus === 'SENT') {
+        toast.success(`Đã tạo yêu cầu xóa & gửi email Gmail tới ${request.emailRecipient}!`);
+      } else if (request.emailStatus === 'NOT_CONFIGURED') {
+        toast.warning(
+          'Đã lưu yêu cầu vào hàng đợi (chưa cấu hình GMAIL_USER / GMAIL_APP_PASSWORD).'
+        );
+      } else {
+        toast.warning('Đã lưu yêu cầu vào hàng đợi nhưng gửi Gmail thất bại — xem chi tiết lỗi.');
+      }
+    },
+    onError: (err) => toast.error(getErrorMessage(err, 'Không thể tạo yêu cầu xóa tài khoản.')),
+  });
+}
+
+export function useAdminResolveDeletionRequest() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, dto }: { id: string; dto: AdminResolveDeletionRequestDto }) =>
+      api.patch<{ request: AdminDeletionRequestRecord }>(
+        `/admin/deletion-requests/${encodeURIComponent(id)}`,
+        dto
+      ),
+    onSuccess: ({ request }) => {
+      void queryClient.invalidateQueries({ queryKey: ADMIN_KEYS.deletionRequests });
+      toast.success(
+        request.status === 'COMPLETED'
+          ? 'Đã đánh dấu hoàn tất xóa trên DB!'
+          : 'Đã từ chối yêu cầu xóa.'
+      );
+    },
+    onError: (err) => toast.error(getErrorMessage(err, 'Không thể cập nhật trạng thái yêu cầu.')),
   });
 }

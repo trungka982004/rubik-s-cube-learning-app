@@ -3,11 +3,13 @@ import {
   adminAchievementPatchSchema,
   adminAlgorithmInputSchema,
   adminAlgorithmPatchSchema,
+  adminCreateDeletionRequestSchema,
   adminDailyQuestInputSchema,
   adminDailyQuestPatchSchema,
   adminGrantUserResourcesSchema,
   adminLessonInputSchema,
   adminLessonPatchSchema,
+  adminResolveDeletionRequestSchema,
   adminSectionInputSchema,
   adminSectionPatchSchema,
   adminShopItemInputSchema,
@@ -18,6 +20,7 @@ import {
   adminUpdateUserStatusSchema,
   adminUsersQuerySchema,
   algorithmCategorySchema,
+  deletionRequestStatusSchema,
   wcaCubeTypeSchema,
 } from '@cubilingo/shared';
 import { createZodDto } from 'nestjs-zod';
@@ -58,3 +61,15 @@ export class AdminAchievementPatchBodyDto extends createZodDto(adminAchievementP
 
 export class AdminDailyQuestCreateBodyDto extends createZodDto(adminDailyQuestInputSchema) {}
 export class AdminDailyQuestPatchBodyDto extends createZodDto(adminDailyQuestPatchSchema) {}
+
+export class AdminCreateDeletionRequestBodyDto extends createZodDto(
+  adminCreateDeletionRequestSchema
+) {}
+export class AdminResolveDeletionRequestBodyDto extends createZodDto(
+  adminResolveDeletionRequestSchema
+) {}
+export class AdminDeletionRequestsQueryDto extends createZodDto(
+  z.object({
+    status: deletionRequestStatusSchema.optional(),
+  })
+) {}

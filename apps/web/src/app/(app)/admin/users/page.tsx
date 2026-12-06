@@ -2,6 +2,8 @@
 
 import { TactileButton } from '@/components/cubilingo/TactileButton';
 import { TactileCard } from '@/components/cubilingo/TactileCard';
+import { DeletionRequestDialog } from '@/components/features/admin/DeletionRequestDialog';
+import { DeletionRequestsQueueCard } from '@/components/features/admin/DeletionRequestsQueueCard';
 import { UserGrantDialog } from '@/components/features/admin/UserGrantDialog';
 import {
   AlertDialog,
@@ -35,6 +37,7 @@ import {
   Search,
   Shield,
   ShieldCheck,
+  Trash2,
   UserX,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -61,6 +64,7 @@ export default function AdminUsersPage() {
   const [page, setPage] = useState(0);
 
   const [grantTarget, setGrantTarget] = useState<AdminUserItem | null>(null);
+  const [deletionTarget, setDeletionTarget] = useState<AdminUserItem | null>(null);
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
 
   const usersQuery = useAdminUsers({
@@ -383,6 +387,16 @@ export default function AdminUsersPage() {
                               <Coins className="size-3.5 text-duo-gold" />
                               Cộng/Trừ
                             </TactileButton>
+                            {!isSelf && (
+                              <TactileButton
+                                variant="red"
+                                size="sm"
+                                onClick={() => setDeletionTarget(row)}
+                              >
+                                <Trash2 className="size-3.5" />
+                                Yêu cầu xóa
+                              </TactileButton>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -422,6 +436,18 @@ export default function AdminUsersPage() {
             </div>
           )}
         </TactileCard>
+
+        {/* Deletion Requests Audit Queue */}
+        <DeletionRequestsQueueCard />
+
+        {/* Deletion Request Dialog */}
+        <DeletionRequestDialog
+          user={deletionTarget}
+          open={Boolean(deletionTarget)}
+          onOpenChange={(open) => {
+            if (!open) setDeletionTarget(null);
+          }}
+        />
 
         {/* Grant XP/Gems/Hearts Dialog */}
         <UserGrantDialog
