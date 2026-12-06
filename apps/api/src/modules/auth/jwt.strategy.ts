@@ -1,15 +1,18 @@
-import { Injectable } from '@nestjs/common';
+import type { UserRole } from '@cubilingo/shared';
+import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
 import type { Request } from 'express';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import type { RequestUser } from '../../common/decorators/current-user.decorator';
 import type { AppEnv } from '../../config/env.schema';
+import { PrismaService } from '../../prisma/prisma.service';
 
 export interface AccessTokenPayload {
   sub: string;
   email: string;
   username: string;
+  role: UserRole;
 }
 
 export const ACCESS_TOKEN_COOKIE = 'access_token';
@@ -25,7 +28,10 @@ function extractAccessToken(req: Request): string | null {
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
-  constructor(configService: ConfigService<AppEnv, true>) {
+  constructor(
+    configService: ConfigService<AppEnv, true>,
+    private readonly prisma: PrismaService
+  ) {
     super({
       jwtFromRequest: extractAccessToken,
       ignoreExpiration: false,
@@ -33,11 +39,31 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
     });
   }
 
-  validate(payload: AccessTokenPayload): RequestUser {
+  async validate(payload: AccessTokenPayload): Promise<RequestUser> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: payload.sub },
+      select: {
+        id: true,
+        email: true,
+        username: true,
+        role: true,
+        isBanned: true,
+      },
+    });
+
+    if (!user) {
+      throw new UnauthorizedException('User account no longer exists');
+    }
+
+    if (user.isBanned) {
+      throw new ForbiddenException('Account is suspended');
+    }
+
     return {
-      id: payload.sub,
-      email: payload.email,
-      username: payload.username,
+      id: user.id,
+      email: user.email,
+      username: user.username,
+      role: user.role,
     };
   }
 }

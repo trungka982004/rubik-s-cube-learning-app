@@ -1,0 +1,681 @@
+import {
+  type AdminAchievementInput,
+  type AdminAchievementPatchInput,
+  type AdminAlgorithmInput,
+  type AdminAlgorithmPatchInput,
+  type AdminDailyQuestInput,
+  type AdminDailyQuestPatchInput,
+  type AdminGrantUserResourcesDto,
+  type AdminLessonInput,
+  type AdminLessonPatchInput,
+  type AdminSectionInput,
+  type AdminSectionPatchInput,
+  type AdminShopItemInput,
+  type AdminShopItemPatchInput,
+  type AdminUnitInput,
+  type AdminUnitPatchInput,
+  type AdminUpdateUserRoleDto,
+  type AdminUpdateUserStatusDto,
+  type AdminUsersQueryDto,
+  type AlgorithmCategory,
+  MAX_HEARTS,
+  getLevelFromXP,
+} from '@cubilingo/shared';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import type { Algorithm, DailyQuest, Prisma, User } from '@prisma/client';
+import { DIFFICULTY_TO_PRISMA, PRISMA_TO_DIFFICULTY } from '../../common/mappers/enum.mappers';
+import { PrismaService } from '../../prisma/prisma.service';
+import { LeaderboardService } from '../leaderboard/leaderboard.service';
+
+const DAY_MS = 86_400_000;
+
+function toUtcDayKey(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+function parseUtcDate(dateStr: string): Date {
+  return new Date(`${dateStr}T00:00:00.000Z`);
+}
+
+function toAdminUserSummary(user: User) {
+  return {
+    id: user.id,
+    email: user.email,
+    username: user.username,
+    displayName: user.displayName,
+    role: user.role,
+    isPro: user.isPro,
+    isBanned: user.isBanned,
+    bannedAt: user.bannedAt?.toISOString() ?? null,
+    level: user.level,
+    totalXp: user.totalXp,
+    gems: user.gems,
+    hearts: user.hearts,
+    currentStreak: user.currentStreak,
+    longestStreak: user.longestStreak,
+    leagueTier: user.leagueTier,
+    onboardingCompleted: user.onboardingCompleted,
+    lastActiveDate: user.lastActiveDate?.toISOString() ?? null,
+    createdAt: user.createdAt.toISOString(),
+  };
+}
+
+function toAdminAlgorithm(algo: Algorithm) {
+  return {
+    id: algo.id,
+    name: algo.name,
+    category: algo.category,
+    subcategory: algo.subcategory,
+    movesCount: algo.movesCount,
+    notation: algo.notation,
+    triggers: algo.triggers,
+    recognition: algo.recognition,
+    difficulty: PRISMA_TO_DIFFICULTY[algo.difficulty],
+    cubeSituationKey: algo.cubeSituationKey,
+    sortOrder: algo.sortOrder,
+  };
+}
+
+function toAdminDailyQuest(quest: DailyQuest) {
+  return {
+    id: quest.id,
+    date: toUtcDayKey(quest.date),
+    code: quest.code,
+    title: quest.title,
+    targetValue: quest.targetValue,
+    xpReward: quest.xpReward,
+    gemReward: quest.gemReward,
+  };
+}
+
+@Injectable()
+export class AdminService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly leaderboardService: LeaderboardService
+  ) {}
+
+  // ─── Analytics Overview ────────────────────────────────────────────
+
+  async getAnalyticsOverview(now: Date = new Date()) {
+    const todayUtc = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+    const sevenDaysStart = new Date(todayUtc.getTime() - 6 * DAY_MS);
+    const activeSince = new Date(now.getTime() - 7 * DAY_MS);
+
+    const [
+      totalUsers,
+      proUsers,
+      activeUsers7d,
+      totalLessonsCompleted,
+      totalSolves,
+      xpAgg,
+      sectionsWithProgress,
+      recentSignups,
+      recentSolves,
+    ] = await Promise.all([
+      this.prisma.user.count(),
+      this.prisma.user.count({ where: { isPro: true } }),
+      this.prisma.user.count({ where: { lastActiveDate: { gte: activeSince } } }),
+      this.prisma.userLessonProgress.count({ where: { completed: true } }),
+      this.prisma.timerSolve.count(),
+      this.prisma.user.aggregate({ _sum: { totalXp: true } }),
+      this.prisma.curriculumSection.findMany({
+        select: {
+          sectionNum: true,
+          phaseCode: true,
+          phaseName: true,
+          units: {
+            select: {
+              lessons: {
+                select: {
+                  _count: {
+                    select: {
+                      progress: { where: { completed: true } },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        orderBy: { sectionNum: 'asc' },
+      }),
+      this.prisma.user.findMany({
+        where: { createdAt: { gte: sevenDaysStart } },
+        select: { createdAt: true },
+      }),
+      this.prisma.timerSolve.findMany({
+        where: { solvedAt: { gte: sevenDaysStart } },
+        select: { solvedAt: true },
+      }),
+    ]);
+
+    const topCfopPhases = sectionsWithProgress
+      .map((section) => {
+        let completedLessons = 0;
+        for (const unit of section.units) {
+          for (const lesson of unit.lessons) {
+            completedLessons += lesson._count.progress;
+          }
+        }
+        return {
+          sectionNum: section.sectionNum,
+          phaseCode: section.phaseCode,
+          phaseName: section.phaseName,
+          completedLessons,
+        };
+      })
+      .sort((a, b) => b.completedLessons - a.completedLessons);
+
+    const signupCounts = new Map<string, number>();
+    for (const row of recentSignups) {
+      const key = toUtcDayKey(row.createdAt);
+      signupCounts.set(key, (signupCounts.get(key) ?? 0) + 1);
+    }
+
+    const solveCounts = new Map<string, number>();
+    for (const row of recentSolves) {
+      const key = toUtcDayKey(row.solvedAt);
+      solveCounts.set(key, (solveCounts.get(key) ?? 0) + 1);
+    }
+
+    const dailySeries = Array.from({ length: 7 }, (_, idx) => {
+      const day = new Date(sevenDaysStart.getTime() + idx * DAY_MS);
+      const date = toUtcDayKey(day);
+      return {
+        date,
+        signups: signupCounts.get(date) ?? 0,
+        solves: solveCounts.get(date) ?? 0,
+      };
+    });
+
+    return {
+      totalUsers,
+      proUsers,
+      activeUsers7d,
+      totalLessonsCompleted,
+      totalSolves,
+      totalXp: xpAgg._sum.totalXp ?? 0,
+      topCfopPhases,
+      dailySeries,
+    };
+  }
+
+  // ─── User Management ───────────────────────────────────────────────
+
+  async listUsers(query: AdminUsersQueryDto) {
+    const where: Prisma.UserWhereInput = {
+      ...(query.role ? { role: query.role } : {}),
+      ...(query.isPro !== undefined ? { isPro: query.isPro } : {}),
+      ...(query.isBanned !== undefined ? { isBanned: query.isBanned } : {}),
+      ...(query.search
+        ? {
+            OR: [
+              { email: { contains: query.search, mode: 'insensitive' } },
+              { username: { contains: query.search, mode: 'insensitive' } },
+              { displayName: { contains: query.search, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
+    };
+
+    const [users, total] = await Promise.all([
+      this.prisma.user.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: query.offset,
+        take: query.limit,
+      }),
+      this.prisma.user.count({ where }),
+    ]);
+
+    return {
+      items: users.map(toAdminUserSummary),
+      total,
+      limit: query.limit,
+      offset: query.offset,
+    };
+  }
+
+  async updateUserRole(adminUserId: string, targetUserId: string, dto: AdminUpdateUserRoleDto) {
+    if (adminUserId === targetUserId && dto.role === 'USER') {
+      throw new BadRequestException('Cannot demote your own admin account');
+    }
+
+    const existing = await this.prisma.user.findUnique({ where: { id: targetUserId } });
+    if (!existing) {
+      throw new NotFoundException(`User "${targetUserId}" not found`);
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id: targetUserId },
+      data: { role: dto.role },
+    });
+
+    return { user: toAdminUserSummary(updated) };
+  }
+
+  async updateUserStatus(adminUserId: string, targetUserId: string, dto: AdminUpdateUserStatusDto) {
+    if (adminUserId === targetUserId && dto.isBanned === true) {
+      throw new BadRequestException('Cannot ban your own admin account');
+    }
+
+    const existing = await this.prisma.user.findUnique({ where: { id: targetUserId } });
+    if (!existing) {
+      throw new NotFoundException(`User "${targetUserId}" not found`);
+    }
+
+    const now = new Date();
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const data: Prisma.UserUpdateInput = {
+        ...(dto.isPro !== undefined ? { isPro: dto.isPro } : {}),
+        ...(dto.isBanned !== undefined
+          ? {
+              isBanned: dto.isBanned,
+              bannedAt: dto.isBanned ? now : null,
+            }
+          : {}),
+      };
+
+      const user = await tx.user.update({
+        where: { id: targetUserId },
+        data,
+      });
+
+      if (dto.isBanned === true) {
+        await tx.refreshToken.updateMany({
+          where: { userId: targetUserId, revokedAt: null },
+          data: { revokedAt: now },
+        });
+      }
+
+      return user;
+    });
+
+    return { user: toAdminUserSummary(updated) };
+  }
+
+  async grantUserResources(
+    adminUserId: string,
+    targetUserId: string,
+    dto: AdminGrantUserResourcesDto
+  ) {
+    const now = new Date();
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const user = await tx.user.findUnique({ where: { id: targetUserId } });
+      if (!user) {
+        throw new NotFoundException(`User "${targetUserId}" not found`);
+      }
+
+      const nextXp = Math.max(0, user.totalXp + dto.xpDelta);
+      const nextLevel = getLevelFromXP(nextXp);
+      const nextGems = Math.max(0, user.gems + dto.gemsDelta);
+      const nextHearts = Math.max(0, Math.min(MAX_HEARTS, user.hearts + dto.heartsDelta));
+
+      const saved = await tx.user.update({
+        where: { id: targetUserId },
+        data: {
+          totalXp: nextXp,
+          level: nextLevel,
+          gems: nextGems,
+          hearts: nextHearts,
+          ...(dto.heartsDelta !== 0 ? { heartsUpdatedAt: now } : {}),
+        },
+      });
+
+      if (dto.xpDelta !== 0) {
+        await tx.xpTransaction.create({
+          data: {
+            userId: targetUserId,
+            amount: dto.xpDelta,
+            source: 'ADMIN_GRANT',
+            referenceId: `${adminUserId}:${dto.reason}`,
+          },
+        });
+      }
+
+      return saved;
+    });
+
+    return {
+      user: toAdminUserSummary(updated),
+      granted: {
+        xpDelta: dto.xpDelta,
+        gemsDelta: dto.gemsDelta,
+        heartsDelta: dto.heartsDelta,
+        reason: dto.reason,
+      },
+    };
+  }
+
+  // ─── Curriculum CRUD: Sections ─────────────────────────────────────
+
+  async listSections() {
+    const items = await this.prisma.curriculumSection.findMany({
+      orderBy: { sectionNum: 'asc' },
+      include: {
+        _count: { select: { units: true } },
+      },
+    });
+    return { items };
+  }
+
+  async createSection(dto: AdminSectionInput) {
+    return this.prisma.curriculumSection.create({ data: dto });
+  }
+
+  async updateSection(id: string, dto: AdminSectionPatchInput) {
+    return this.prisma.curriculumSection.update({
+      where: { id },
+      data: dto,
+    });
+  }
+
+  async deleteSection(id: string) {
+    await this.prisma.curriculumSection.delete({ where: { id } });
+    return { deleted: true, id };
+  }
+
+  // ─── Curriculum CRUD: Units ────────────────────────────────────────
+
+  async listUnits(sectionId?: string) {
+    const items = await this.prisma.curriculumUnit.findMany({
+      where: sectionId ? { sectionId } : undefined,
+      orderBy: [{ sectionNum: 'asc' }, { unitNum: 'asc' }],
+      include: {
+        _count: { select: { lessons: true } },
+      },
+    });
+    return { items };
+  }
+
+  async createUnit(dto: AdminUnitInput) {
+    return this.prisma.curriculumUnit.create({
+      data: {
+        id: dto.id,
+        sectionId: dto.sectionId,
+        sectionNum: dto.sectionNum,
+        unitNum: dto.unitNum,
+        phaseCode: dto.phaseCode,
+        phaseName: dto.phaseName,
+        title: dto.title,
+        description: dto.description,
+        accentColor: dto.accentColor,
+        bevelColor: dto.bevelColor,
+        bgColor: dto.bgColor,
+        guideSummary: dto.guideSummary,
+        guideTips: dto.guideTips as Prisma.InputJsonValue,
+        coreFormulas: dto.coreFormulas as Prisma.InputJsonValue,
+      },
+    });
+  }
+
+  async updateUnit(id: string, dto: AdminUnitPatchInput) {
+    const data: Prisma.CurriculumUnitUncheckedUpdateInput = {
+      ...(dto.sectionId !== undefined ? { sectionId: dto.sectionId } : {}),
+      ...(dto.sectionNum !== undefined ? { sectionNum: dto.sectionNum } : {}),
+      ...(dto.unitNum !== undefined ? { unitNum: dto.unitNum } : {}),
+      ...(dto.phaseCode !== undefined ? { phaseCode: dto.phaseCode } : {}),
+      ...(dto.phaseName !== undefined ? { phaseName: dto.phaseName } : {}),
+      ...(dto.title !== undefined ? { title: dto.title } : {}),
+      ...(dto.description !== undefined ? { description: dto.description } : {}),
+      ...(dto.accentColor !== undefined ? { accentColor: dto.accentColor } : {}),
+      ...(dto.bevelColor !== undefined ? { bevelColor: dto.bevelColor } : {}),
+      ...(dto.bgColor !== undefined ? { bgColor: dto.bgColor } : {}),
+      ...(dto.guideSummary !== undefined ? { guideSummary: dto.guideSummary } : {}),
+      ...(dto.guideTips !== undefined ? { guideTips: dto.guideTips as Prisma.InputJsonValue } : {}),
+      ...(dto.coreFormulas !== undefined
+        ? { coreFormulas: dto.coreFormulas as Prisma.InputJsonValue }
+        : {}),
+    };
+
+    return this.prisma.curriculumUnit.update({
+      where: { id },
+      data,
+    });
+  }
+
+  async deleteUnit(id: string) {
+    await this.prisma.curriculumUnit.delete({ where: { id } });
+    return { deleted: true, id };
+  }
+
+  // ─── Curriculum CRUD: Lessons ──────────────────────────────────────
+
+  async listLessons(unitId?: string) {
+    const items = await this.prisma.curriculumLesson.findMany({
+      where: unitId ? { unitId } : undefined,
+      orderBy: { globalOrder: 'asc' },
+    });
+    return { items };
+  }
+
+  async createLesson(dto: AdminLessonInput) {
+    if (dto.correctAnswer < 0 || dto.correctAnswer >= dto.options.length) {
+      throw new BadRequestException('correctAnswer must be less than options.length');
+    }
+
+    return this.prisma.curriculumLesson.create({
+      data: {
+        id: dto.id,
+        unitId: dto.unitId,
+        sectionNum: dto.sectionNum,
+        unitNum: dto.unitNum,
+        lessonNum: dto.lessonNum,
+        globalOrder: dto.globalOrder,
+        nodeType: dto.nodeType,
+        title: dto.title,
+        subtitle: dto.subtitle,
+        question: dto.question,
+        notation: dto.notation ?? null,
+        options: dto.options as Prisma.InputJsonValue,
+        correctAnswer: dto.correctAnswer,
+        explanation: dto.explanation,
+        xpReward: dto.xpReward,
+        gemReward: dto.gemReward,
+        cubeSituationKey: dto.cubeSituationKey ?? null,
+      },
+    });
+  }
+
+  async updateLesson(id: string, dto: AdminLessonPatchInput) {
+    const existing = await this.prisma.curriculumLesson.findUnique({ where: { id } });
+    if (!existing) {
+      throw new NotFoundException(`Lesson "${id}" not found`);
+    }
+
+    const existingOptions = Array.isArray(existing.options) ? existing.options : [];
+    const effectiveOptions = dto.options ?? existingOptions;
+    const effectiveCorrectAnswer = dto.correctAnswer ?? existing.correctAnswer;
+
+    if (effectiveCorrectAnswer < 0 || effectiveCorrectAnswer >= effectiveOptions.length) {
+      throw new BadRequestException('correctAnswer must be less than options.length');
+    }
+
+    const data: Prisma.CurriculumLessonUncheckedUpdateInput = {
+      ...(dto.unitId !== undefined ? { unitId: dto.unitId } : {}),
+      ...(dto.sectionNum !== undefined ? { sectionNum: dto.sectionNum } : {}),
+      ...(dto.unitNum !== undefined ? { unitNum: dto.unitNum } : {}),
+      ...(dto.lessonNum !== undefined ? { lessonNum: dto.lessonNum } : {}),
+      ...(dto.globalOrder !== undefined ? { globalOrder: dto.globalOrder } : {}),
+      ...(dto.nodeType !== undefined ? { nodeType: dto.nodeType } : {}),
+      ...(dto.title !== undefined ? { title: dto.title } : {}),
+      ...(dto.subtitle !== undefined ? { subtitle: dto.subtitle } : {}),
+      ...(dto.question !== undefined ? { question: dto.question } : {}),
+      ...(dto.notation !== undefined ? { notation: dto.notation } : {}),
+      ...(dto.options !== undefined ? { options: dto.options as Prisma.InputJsonValue } : {}),
+      ...(dto.correctAnswer !== undefined ? { correctAnswer: dto.correctAnswer } : {}),
+      ...(dto.explanation !== undefined ? { explanation: dto.explanation } : {}),
+      ...(dto.xpReward !== undefined ? { xpReward: dto.xpReward } : {}),
+      ...(dto.gemReward !== undefined ? { gemReward: dto.gemReward } : {}),
+      ...(dto.cubeSituationKey !== undefined ? { cubeSituationKey: dto.cubeSituationKey } : {}),
+    };
+
+    return this.prisma.curriculumLesson.update({
+      where: { id },
+      data,
+    });
+  }
+
+  async deleteLesson(id: string) {
+    await this.prisma.curriculumLesson.delete({ where: { id } });
+    return { deleted: true, id };
+  }
+
+  // ─── Content CRUD: Algorithms ──────────────────────────────────────
+
+  async listAlgorithms(category?: AlgorithmCategory) {
+    const rows = await this.prisma.algorithm.findMany({
+      where: category ? { category } : undefined,
+      orderBy: [{ category: 'asc' }, { sortOrder: 'asc' }],
+    });
+    return { items: rows.map(toAdminAlgorithm) };
+  }
+
+  async createAlgorithm(dto: AdminAlgorithmInput) {
+    const created = await this.prisma.algorithm.create({
+      data: {
+        id: dto.id,
+        name: dto.name,
+        category: dto.category,
+        subcategory: dto.subcategory ?? null,
+        movesCount: dto.movesCount,
+        notation: dto.notation,
+        triggers: dto.triggers,
+        recognition: dto.recognition,
+        difficulty: DIFFICULTY_TO_PRISMA[dto.difficulty],
+        cubeSituationKey: dto.cubeSituationKey ?? null,
+        sortOrder: dto.sortOrder,
+      },
+    });
+    return toAdminAlgorithm(created);
+  }
+
+  async updateAlgorithm(id: string, dto: AdminAlgorithmPatchInput) {
+    const data: Prisma.AlgorithmUpdateInput = {
+      ...(dto.name !== undefined ? { name: dto.name } : {}),
+      ...(dto.category !== undefined ? { category: dto.category } : {}),
+      ...(dto.subcategory !== undefined ? { subcategory: dto.subcategory } : {}),
+      ...(dto.movesCount !== undefined ? { movesCount: dto.movesCount } : {}),
+      ...(dto.notation !== undefined ? { notation: dto.notation } : {}),
+      ...(dto.triggers !== undefined ? { triggers: dto.triggers } : {}),
+      ...(dto.recognition !== undefined ? { recognition: dto.recognition } : {}),
+      ...(dto.difficulty !== undefined ? { difficulty: DIFFICULTY_TO_PRISMA[dto.difficulty] } : {}),
+      ...(dto.cubeSituationKey !== undefined ? { cubeSituationKey: dto.cubeSituationKey } : {}),
+      ...(dto.sortOrder !== undefined ? { sortOrder: dto.sortOrder } : {}),
+    };
+
+    const updated = await this.prisma.algorithm.update({
+      where: { id },
+      data,
+    });
+    return toAdminAlgorithm(updated);
+  }
+
+  async deleteAlgorithm(id: string) {
+    await this.prisma.algorithm.delete({ where: { id } });
+    return { deleted: true, id };
+  }
+
+  // ─── Content CRUD: Shop Items ──────────────────────────────────────
+
+  async listShopItems() {
+    const items = await this.prisma.shopItem.findMany({
+      orderBy: { id: 'asc' },
+    });
+    return { items };
+  }
+
+  async createShopItem(dto: AdminShopItemInput) {
+    return this.prisma.shopItem.create({ data: dto });
+  }
+
+  async updateShopItem(id: string, dto: AdminShopItemPatchInput) {
+    return this.prisma.shopItem.update({
+      where: { id },
+      data: dto,
+    });
+  }
+
+  async deleteShopItem(id: string) {
+    await this.prisma.shopItem.delete({ where: { id } });
+    return { deleted: true, id };
+  }
+
+  // ─── Content CRUD: Achievements ────────────────────────────────────
+
+  async listAchievements() {
+    const items = await this.prisma.achievement.findMany({
+      orderBy: { id: 'asc' },
+    });
+    return { items };
+  }
+
+  async createAchievement(dto: AdminAchievementInput) {
+    return this.prisma.achievement.create({ data: dto });
+  }
+
+  async updateAchievement(id: string, dto: AdminAchievementPatchInput) {
+    return this.prisma.achievement.update({
+      where: { id },
+      data: dto,
+    });
+  }
+
+  async deleteAchievement(id: string) {
+    await this.prisma.achievement.delete({ where: { id } });
+    return { deleted: true, id };
+  }
+
+  // ─── Content CRUD: Daily Quests ────────────────────────────────────
+
+  async listDailyQuests() {
+    const rows = await this.prisma.dailyQuest.findMany({
+      orderBy: [{ date: 'desc' }, { code: 'asc' }],
+    });
+    return { items: rows.map(toAdminDailyQuest) };
+  }
+
+  async createDailyQuest(dto: AdminDailyQuestInput) {
+    const created = await this.prisma.dailyQuest.create({
+      data: {
+        date: parseUtcDate(dto.date),
+        code: dto.code,
+        title: dto.title,
+        targetValue: dto.targetValue,
+        xpReward: dto.xpReward,
+        gemReward: dto.gemReward,
+      },
+    });
+    return toAdminDailyQuest(created);
+  }
+
+  async updateDailyQuest(id: string, dto: AdminDailyQuestPatchInput) {
+    const data: Prisma.DailyQuestUpdateInput = {
+      ...(dto.date !== undefined ? { date: parseUtcDate(dto.date) } : {}),
+      ...(dto.code !== undefined ? { code: dto.code } : {}),
+      ...(dto.title !== undefined ? { title: dto.title } : {}),
+      ...(dto.targetValue !== undefined ? { targetValue: dto.targetValue } : {}),
+      ...(dto.xpReward !== undefined ? { xpReward: dto.xpReward } : {}),
+      ...(dto.gemReward !== undefined ? { gemReward: dto.gemReward } : {}),
+    };
+
+    const updated = await this.prisma.dailyQuest.update({
+      where: { id },
+      data,
+    });
+    return toAdminDailyQuest(updated);
+  }
+
+  async deleteDailyQuest(id: string) {
+    await this.prisma.dailyQuest.delete({ where: { id } });
+    return { deleted: true, id };
+  }
+
+  // ─── Leaderboard Rollover ──────────────────────────────────────────
+
+  async rolloverWeeklyLeagues() {
+    return this.leaderboardService.rolloverWeeklyLeagues();
+  }
+}
