@@ -32,6 +32,7 @@ import {
   Heart,
   Play,
   RotateCcw,
+  ShieldCheck,
   Sparkles,
   X,
   XCircle,
@@ -76,6 +77,12 @@ export function LessonQuizView({ lessonId }: { lessonId: string }) {
     () => getCubeSituation(lesson?.cubeSituationKey || lesson?.id),
     [lesson?.cubeSituationKey, lesson?.id]
   );
+
+  useEffect(() => {
+    if (user?.role === 'ADMIN') {
+      router.replace('/admin');
+    }
+  }, [user?.role, router]);
 
   useEffect(() => {
     if (!lessonId) return;
@@ -238,6 +245,22 @@ export function LessonQuizView({ lessonId }: { lessonId: string }) {
       toast.error(err instanceof Error ? err.message : 'Không đủ Đá quý để mua vật phẩm này.');
     }
   };
+
+  if (user?.role === 'ADMIN') {
+    return (
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-duo-bg p-6 text-center">
+        <div className="flex size-14 animate-pulse items-center justify-center rounded-2xl border-2 border-duo-gold/50 bg-duo-gold/15 text-duo-gold shadow-[0_4px_0_#a37300]">
+          <ShieldCheck className="size-7" />
+        </div>
+        <p className="font-display text-sm font-black tracking-wider text-duo-gold uppercase">
+          ADMIN CONSOLE
+        </p>
+        <p className="text-sm font-semibold text-duo-text-muted">
+          Tài khoản quản trị không tham gia bài học. Đang chuyển về Bảng Điều Khiển...
+        </p>
+      </div>
+    );
+  }
 
   if (isLoading) {
     return (

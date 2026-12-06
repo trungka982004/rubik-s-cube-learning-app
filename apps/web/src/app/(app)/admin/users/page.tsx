@@ -25,6 +25,7 @@ import {
 import { useAuth } from '@/hooks/useAuth';
 import type { UserRole } from '@cubilingo/shared';
 import {
+  BarChart3,
   ChevronLeft,
   ChevronRight,
   Coins,
@@ -36,6 +37,7 @@ import {
   ShieldCheck,
   UserX,
 } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
 
 type RoleFilter = 'ALL' | UserRole;
@@ -226,9 +228,12 @@ export default function AdminUsersPage() {
                             </div>
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
-                                <span className="truncate font-display font-extrabold text-white">
+                                <Link
+                                  href={`/admin/users/${row.id}`}
+                                  className="truncate font-display font-extrabold text-white transition-colors hover:text-duo-blue hover:underline"
+                                >
                                   {row.username}
-                                </span>
+                                </Link>
                                 {isSelf && (
                                   <span className="rounded-md border border-duo-green/40 bg-duo-green/15 px-1.5 py-0.5 font-display text-[10px] font-black text-duo-green">
                                     BẠN
@@ -361,16 +366,24 @@ export default function AdminUsersPage() {
                           )}
                         </td>
 
-                        {/* Grant Resources Action */}
+                        {/* Activity Details + Grant Resources Actions */}
                         <td className="px-5 py-3.5 text-right">
-                          <TactileButton
-                            variant="neutral"
-                            size="sm"
-                            onClick={() => setGrantTarget(row)}
-                          >
-                            <Coins className="size-3.5 text-duo-gold" />
-                            Cộng/Trừ
-                          </TactileButton>
+                          <div className="inline-flex items-center justify-end gap-2">
+                            <TactileButton variant="blue" size="sm" asChild>
+                              <Link href={`/admin/users/${row.id}`}>
+                                <BarChart3 className="size-3.5" />
+                                Chi tiết &amp; Biểu đồ
+                              </Link>
+                            </TactileButton>
+                            <TactileButton
+                              variant="neutral"
+                              size="sm"
+                              onClick={() => setGrantTarget(row)}
+                            >
+                              <Coins className="size-3.5 text-duo-gold" />
+                              Cộng/Trừ
+                            </TactileButton>
+                          </div>
                         </td>
                       </tr>
                     );

@@ -190,12 +190,128 @@ export interface AdminLeaderboardRolloverResult {
   message?: string;
 }
 
+export type AdminActivityCubeType = '2x2' | '3x3' | '4x4' | '5x5';
+export type AdminActivityRange = '7d' | '30d' | 'all';
+
+export interface AdminUserActivityProfile {
+  id: string;
+  email: string;
+  username: string;
+  displayName: string | null;
+  role: UserRole;
+  isPro: boolean;
+  isBanned: boolean;
+  bannedAt: string | null;
+  level: number;
+  totalXp: number;
+  gems: number;
+  hearts: number;
+  currentStreak: number;
+  longestStreak: number;
+  leagueTier: string;
+  createdAt: string;
+  lastActiveDate: string | null;
+}
+
+export interface AdminUserSolveSummary {
+  totalSolves: number;
+  validSolves: number;
+  dnfCount: number;
+  pbMs: number | null;
+  meanMs: number | null;
+  ao5Ms: number | null;
+  ao12Ms: number | null;
+}
+
+export interface AdminUserCubeBreakdownItem {
+  cubeType: AdminActivityCubeType;
+  count: number;
+  pbMs: number | null;
+}
+
+export interface AdminUserSolveTrendPoint {
+  index: number;
+  timeSec: number;
+  timeMs: number;
+  solvedAt: string;
+  isPb: boolean;
+}
+
+export interface AdminUserSolveDistributionBucket {
+  bucket: string;
+  count: number;
+}
+
+export interface AdminUserRecentSolve {
+  id: string;
+  cubeType: AdminActivityCubeType;
+  rawTimeMs: number;
+  effectiveTimeMs: number | null;
+  penalty: string;
+  scramble: string;
+  isPb: boolean;
+  solvedAt: string;
+}
+
+export interface AdminUserLearningSummary {
+  completedLessonsCount: number;
+  totalLessonsCount: number;
+  masteredAlgorithmsCount: number;
+  totalAlgorithmsCount: number;
+}
+
+export interface AdminUserSectionProgressItem {
+  sectionNum: number;
+  phaseCode: CFOPPhaseCode;
+  title: string;
+  completed: number;
+  total: number;
+}
+
+export interface AdminUserRecentLesson {
+  lessonId: string;
+  title: string;
+  sectionNum: number;
+  unitNum: number;
+  completed: boolean;
+  bestScore: number;
+  attempts: number;
+  completedAt: string | null;
+}
+
+export interface AdminUserXpTransaction {
+  id: string;
+  amount: number;
+  source: string;
+  referenceId: string | null;
+  createdAt: string;
+}
+
+export interface AdminUserActivityResponse {
+  user: AdminUserActivityProfile;
+  filter: {
+    cubeType: AdminActivityCubeType;
+    range: AdminActivityRange;
+  };
+  solveSummary: AdminUserSolveSummary;
+  cubeBreakdown: AdminUserCubeBreakdownItem[];
+  solveTrend: AdminUserSolveTrendPoint[];
+  solveDistribution: AdminUserSolveDistributionBucket[];
+  recentSolves: AdminUserRecentSolve[];
+  learningSummary: AdminUserLearningSummary;
+  sectionProgress: AdminUserSectionProgressItem[];
+  recentLessons: AdminUserRecentLesson[];
+  recentXpTransactions: AdminUserXpTransaction[];
+}
+
 // ─── Query Keys ──────────────────────────────────────────────────────
 
 export const ADMIN_KEYS = {
   all: ['admin'] as const,
   analytics: ['admin', 'analytics'] as const,
   users: (params?: Partial<AdminUsersQueryDto>) => ['admin', 'users', params ?? {}] as const,
+  userActivity: (userId: string, cubeType: AdminActivityCubeType, range: AdminActivityRange) =>
+    ['admin', 'users', userId, 'activity', cubeType, range] as const,
   sections: ['admin', 'curriculum', 'sections'] as const,
   units: ['admin', 'curriculum', 'units'] as const,
   lessons: ['admin', 'curriculum', 'lessons'] as const,
@@ -330,6 +446,43 @@ export function useAdminGrantUserResources() {
     },
     onError: (err) => {
       toast.error(getErrorMessage(err, 'Không thể điều chỉnh tài nguyên người dùng.'));
+    },
+  });
+}
+
+export function useAdminUserActivity(
+  userId: string,
+  cubeType: AdminActivityCubeType = '3x3',
+  range: AdminActivityRange = '30d'
+) {
+  const qs = new URLSearchParams({ cubeType, range }).toString();
+
+  return useQuery<AdminUserActivityResponse>({
+    queryKey: ADMIN_KEYS.userActivity(userId, cubeType, range),
+    queryFn: () =>
+      api.get<AdminUserActivityResponse>(
+        `/admin/users/${encodeURIComponent(userId)}/activity?${qs}`
+      ),
+    enabled: Boolean(userId),
+    staleTime: 15_000,
+  });
+}
+
+export function useDeleteAdminUserSolve(userId: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (solveId: string) =>
+      api.delete<{ deleted: boolean; solveId: string }>(
+        `/admin/users/${encodeURIComponent(userId)}/solves/${encodeURIComponent(solveId)}`
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'users', userId, 'activity'] });
+      void queryClient.invalidateQueries({ queryKey: ADMIN_KEYS.analytics });
+      toast.success('Đã xóa lượt giải của người dùng!');
+    },
+    onError: (err) => {
+      toast.error(getErrorMessage(err, 'Không thể xóa lượt giải này.'));
     },
   });
 }
