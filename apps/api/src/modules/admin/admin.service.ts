@@ -17,6 +17,7 @@ import {
   type AdminUpdateUserRoleDto,
   type AdminUpdateUserStatusDto,
   type AdminUsersQueryDto,
+  type AlgorithmCategory,
   MAX_HEARTS,
   getLevelFromXP,
 } from '@cubilingo/shared';
@@ -120,6 +121,7 @@ export class AdminService {
       this.prisma.user.aggregate({ _sum: { totalXp: true } }),
       this.prisma.curriculumSection.findMany({
         select: {
+          sectionNum: true,
           phaseCode: true,
           phaseName: true,
           units: {
@@ -157,6 +159,7 @@ export class AdminService {
           }
         }
         return {
+          sectionNum: section.sectionNum,
           phaseCode: section.phaseCode,
           phaseName: section.phaseName,
           completedLessons,
@@ -522,8 +525,9 @@ export class AdminService {
 
   // ─── Content CRUD: Algorithms ──────────────────────────────────────
 
-  async listAlgorithms() {
+  async listAlgorithms(category?: AlgorithmCategory) {
     const rows = await this.prisma.algorithm.findMany({
+      where: category ? { category } : undefined,
       orderBy: [{ category: 'asc' }, { sortOrder: 'asc' }],
     });
     return { items: rows.map(toAdminAlgorithm) };

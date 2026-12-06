@@ -17,10 +17,17 @@ import {
   adminUpdateUserRoleSchema,
   adminUpdateUserStatusSchema,
   adminUsersQuerySchema,
+  algorithmCategorySchema,
 } from '@cubilingo/shared';
 import { createZodDto } from 'nestjs-zod';
+import { z } from 'zod';
 
 export class AdminUsersQueryDto extends createZodDto(adminUsersQuerySchema) {}
+export class AdminAlgorithmsQueryDto extends createZodDto(
+  z.object({
+    category: algorithmCategorySchema.optional(),
+  })
+) {}
 export class AdminUpdateUserRoleBodyDto extends createZodDto(adminUpdateUserRoleSchema) {}
 export class AdminUpdateUserStatusBodyDto extends createZodDto(adminUpdateUserStatusSchema) {}
 export class AdminGrantUserResourcesBodyDto extends createZodDto(adminGrantUserResourcesSchema) {}

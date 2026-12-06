@@ -21,6 +21,7 @@ import {
   AdminAchievementPatchBodyDto,
   AdminAlgorithmCreateBodyDto,
   AdminAlgorithmPatchBodyDto,
+  AdminAlgorithmsQueryDto,
   AdminDailyQuestCreateBodyDto,
   AdminDailyQuestPatchBodyDto,
   AdminGrantUserResourcesBodyDto,
@@ -174,9 +175,9 @@ export class AdminController {
   // ─── Content: Algorithms ───────────────────────────────────────────
 
   @Get('algorithms')
-  @ApiOperation({ summary: 'List all algorithms' })
-  listAlgorithms() {
-    return this.adminService.listAlgorithms();
+  @ApiOperation({ summary: 'List all algorithms (optionally filtered by category)' })
+  listAlgorithms(@Query() query: AdminAlgorithmsQueryDto) {
+    return this.adminService.listAlgorithms(query.category);
   }
 
   @Post('algorithms')

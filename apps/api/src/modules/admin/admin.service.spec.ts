@@ -136,11 +136,13 @@ describe('AdminService', () => {
       prisma.user.aggregate.mockResolvedValue({ _sum: { totalXp: 85000 } });
       prisma.curriculumSection.findMany.mockResolvedValue([
         {
+          sectionNum: 1,
           phaseCode: 'CROSS',
           phaseName: 'Cross',
           units: [{ lessons: [{ _count: { progress: 10 } }, { _count: { progress: 5 } }] }],
         },
         {
+          sectionNum: 2,
           phaseCode: 'F2L',
           phaseName: 'F2L',
           units: [{ lessons: [{ _count: { progress: 25 } }] }],
@@ -164,8 +166,8 @@ describe('AdminService', () => {
       expect(overview.totalSolves).toBe(2300);
       expect(overview.totalXp).toBe(85000);
       expect(overview.topCfopPhases).toEqual([
-        { phaseCode: 'F2L', phaseName: 'F2L', completedLessons: 25 },
-        { phaseCode: 'CROSS', phaseName: 'Cross', completedLessons: 15 },
+        { sectionNum: 2, phaseCode: 'F2L', phaseName: 'F2L', completedLessons: 25 },
+        { sectionNum: 1, phaseCode: 'CROSS', phaseName: 'Cross', completedLessons: 15 },
       ]);
       expect(overview.dailySeries).toHaveLength(7);
       expect(overview.dailySeries[5]).toEqual({ date: '2026-12-05', signups: 0, solves: 1 });
@@ -333,6 +335,33 @@ describe('AdminService', () => {
         data: expect.objectContaining({ difficulty: 'BEGINNER' }),
       });
       expect(created.difficulty).toBe('Beginner');
+    });
+
+    it('filters algorithms by category when provided', async () => {
+      prisma.algorithm.findMany.mockResolvedValue([
+        {
+          id: 'pll-t',
+          name: 'T-Perm',
+          category: 'PLL',
+          subcategory: 'Adjacent',
+          movesCount: 14,
+          notation: "R U R' U' R' F R2 U' R' U' R U R' F'",
+          triggers: "(R U R' U')",
+          recognition: 'Headlights on left',
+          difficulty: 'INTERMEDIATE',
+          cubeSituationKey: 'pll_t',
+          sortOrder: 1,
+        },
+      ]);
+
+      const result = await service.listAlgorithms('PLL');
+
+      expect(prisma.algorithm.findMany).toHaveBeenCalledWith({
+        where: { category: 'PLL' },
+        orderBy: [{ category: 'asc' }, { sortOrder: 'asc' }],
+      });
+      expect(result.items).toHaveLength(1);
+      expect(result.items[0]?.difficulty).toBe('Intermediate');
     });
   });
 
