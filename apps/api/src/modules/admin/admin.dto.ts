@@ -18,11 +18,17 @@ import {
   adminUpdateUserStatusSchema,
   adminUsersQuerySchema,
   algorithmCategorySchema,
+  wcaCubeTypeSchema,
 } from '@cubilingo/shared';
 import { createZodDto } from 'nestjs-zod';
 import { z } from 'zod';
 
 export class AdminUsersQueryDto extends createZodDto(adminUsersQuerySchema) {}
+export const adminUserActivityQuerySchema = z.object({
+  cubeType: wcaCubeTypeSchema.default('3x3'),
+  range: z.enum(['7d', '30d', 'all']).default('30d'),
+});
+export class AdminUserActivityQueryDto extends createZodDto(adminUserActivityQuerySchema) {}
 export class AdminAlgorithmsQueryDto extends createZodDto(
   z.object({
     category: algorithmCategorySchema.optional(),

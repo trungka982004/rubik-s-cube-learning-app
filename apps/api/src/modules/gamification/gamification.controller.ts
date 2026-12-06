@@ -10,7 +10,9 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser, type RequestUser } from '../../common/decorators/current-user.decorator';
+import { Roles } from '../../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../../common/guards/roles.guard';
 import { ShopPurchaseBodyDto } from './gamification.dto';
 import { GamificationService } from './gamification.service';
 
@@ -34,6 +36,8 @@ export class GamificationController {
   }
 
   @Post('quests/daily/:id/claim')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('USER')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Claim XP and Gem rewards for a completed daily quest' })
   claimDailyQuest(@CurrentUser() user: RequestUser, @Param('id') id: string) {
@@ -47,6 +51,8 @@ export class GamificationController {
   }
 
   @Post('shop/purchase')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('USER')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Purchase an item from the Gem Shop atomically' })
   purchaseShopItem(@CurrentUser() user: RequestUser, @Body() dto: ShopPurchaseBodyDto) {
