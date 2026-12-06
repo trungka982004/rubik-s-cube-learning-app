@@ -246,4 +246,3 @@ export type AdminAchievementInput = z.infer<typeof adminAchievementInputSchema>;
 export type AdminAchievementPatchInput = z.infer<typeof adminAchievementPatchSchema>;
 export type AdminDailyQuestInput = z.infer<typeof adminDailyQuestInputSchema>;
 export type AdminDailyQuestPatchInput = z.infer<typeof adminDailyQuestPatchSchema>;
-
