@@ -48,6 +48,12 @@ export function useAuth() {
       queryClient.setQueryData(AUTH_QUERY_KEY, data.user);
       audioService.playSound('success');
 
+      if (data.user.role === 'ADMIN') {
+        toast.success(`Chào mừng Quản trị viên, ${data.user.username}!`);
+        router.replace('/admin');
+        return;
+      }
+
       const synced = await syncGuestDataToServer();
       if (synced.lessonsSynced > 0 || synced.solvesSynced > 0) {
         toast.success(

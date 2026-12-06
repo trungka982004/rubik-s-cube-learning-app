@@ -5,12 +5,13 @@ import { TactileButton } from '@/components/cubilingo/TactileButton';
 import { useAuth } from '@/hooks/useAuth';
 import { audioService } from '@/lib/audio';
 import { useUIStore } from '@/stores/useUIStore';
-import { Box, Flame, Gem, Heart, LogIn, ShieldCheck, Volume2, VolumeX } from 'lucide-react';
+import { Box, Flame, Gem, Heart, LogIn, LogOut, ShieldCheck, Volume2, VolumeX } from 'lucide-react';
 import Link from 'next/link';
 
 export function HeaderBar() {
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, logout } = useAuth();
   const { soundEnabled, setSoundEnabled } = useUIStore();
+  const isAdmin = isAuthenticated && user?.role === 'ADMIN';
 
   const toggleSound = () => {
     const next = !soundEnabled;
@@ -19,6 +20,62 @@ export function HeaderBar() {
       audioService.playSound('click');
     }
   };
+
+  if (isAdmin && user) {
+    return (
+      <header className="fixed inset-x-0 top-0 z-40 h-16 border-b-2 border-duo-border bg-[#131f24]/95 backdrop-blur-md lg:left-64">
+        <div className="mx-auto flex h-full max-w-[1400px] items-center justify-between gap-3 px-4 sm:px-6">
+          {/* Left: Admin Console Identity */}
+          <Link
+            href="/admin"
+            onClick={() => audioService.playSound('click')}
+            className="flex cursor-pointer items-center gap-2.5 rounded-2xl border-2 border-duo-gold/30 bg-duo-gold/8 px-3 py-1.5 transition-colors hover:border-duo-gold/60 focus-visible:outline-2 focus-visible:outline-duo-gold"
+          >
+            <span className="flex size-8 items-center justify-center rounded-xl bg-duo-gold/15 text-duo-gold">
+              <ShieldCheck className="size-4" />
+            </span>
+            <div className="leading-tight">
+              <p className="font-display text-[9px] font-black tracking-widest text-duo-gold uppercase">
+                ADMIN CONSOLE
+              </p>
+              <p className="font-display text-xs font-extrabold text-white sm:text-sm">
+                Quản Trị CubiLingo
+              </p>
+            </div>
+          </Link>
+
+          {/* Right: Admin Badge + Username + Logout */}
+          <div className="flex items-center gap-2 sm:gap-3">
+            <span className="inline-flex h-9 items-center gap-1.5 rounded-xl border-2 border-duo-gold/50 bg-duo-gold/15 px-2.5 font-display text-[11px] font-black tracking-wider text-duo-gold shadow-[0_3px_0_#a37300]">
+              <ShieldCheck className="size-4 shrink-0" />
+              <span className="hidden sm:inline">QUẢN TRỊ VIÊN</span>
+              <span className="sm:hidden">ADMIN</span>
+            </span>
+
+            <div className="hidden items-center gap-2 rounded-xl border-2 border-duo-card-border bg-duo-card px-2.5 py-1 sm:flex">
+              <span className="flex size-6 items-center justify-center rounded-full border border-duo-gold/60 bg-duo-gold/20 font-display text-xs font-black text-duo-gold">
+                {user.username.charAt(0).toUpperCase()}
+              </span>
+              <span className="max-w-[140px] truncate font-display text-xs font-extrabold text-white">
+                @{user.username}
+              </span>
+            </div>
+
+            <TactileButton
+              variant="neutral"
+              size="sm"
+              disabled={logout.isPending}
+              onClick={() => logout.mutate()}
+              aria-label="Đăng xuất tài khoản quản trị"
+            >
+              <LogOut className="size-3.5 text-duo-red" />
+              <span className="hidden sm:inline">Đăng xuất</span>
+            </TactileButton>
+          </div>
+        </div>
+      </header>
+    );
+  }
 
   return (
     <header className="fixed inset-x-0 top-0 z-40 h-16 border-b-2 border-duo-border bg-[#131f24]/95 backdrop-blur-md lg:left-64">
@@ -82,18 +139,6 @@ export function HeaderBar() {
             href="/learn"
             label="Tim luyện tập"
           />
-
-          {isAuthenticated && user?.role === 'ADMIN' && (
-            <Link
-              href="/admin"
-              onClick={() => audioService.playSound('click')}
-              aria-label="Mở bảng điều khiển Quản trị"
-              className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border-2 border-duo-gold/50 bg-duo-gold/15 px-2.5 font-display text-[11px] font-black tracking-wider text-duo-gold shadow-[0_3px_0_#a37300] transition-all hover:bg-duo-gold/25 focus-visible:outline-2 focus-visible:outline-duo-gold"
-            >
-              <ShieldCheck className="size-4 shrink-0" />
-              <span>ADMIN</span>
-            </Link>
-          )}
 
           {isAuthenticated && user ? (
             <Link
